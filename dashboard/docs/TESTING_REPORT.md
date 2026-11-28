@@ -26,7 +26,9 @@ code-level verification are reported inline.
 Run in parallel with `python dashboard/server.py --demo --port 9000`:
 
 ```bash
-curl -s http://127.0.0.1:9000/ | grep -q "Capstone" && echo OK                  # Classic Dashboard
+curl -s http://127.0.0.1:9000/ | grep -q "Admin console" && echo OK             # Admin Console
+curl -s http://127.0.0.1:9000/classic | grep -q "DNS Detect Live" && echo OK    # Classic Dashboard
+curl -s http://127.0.0.1:9000/admin | grep -q "SOC CONTROL" && echo OK          # Admin SOC menu
 curl -s http://127.0.0.1:9000/soc | grep -q "Monitoring"                        # SOC overview
 curl -s http://127.0.0.1:9000/usecases | grep -q "Kill Chain"                   # Use Cases
 curl -s http://127.0.0.1:9000/alerts | grep -q "Alerts"                         # Alerts SPA
@@ -35,7 +37,8 @@ curl -s http://127.0.0.1:9000/api/state | jq '.version'                         
 
 | Case | Expected |
 |------|---------|
-| `/` renders Classic Dashboard with existing charts | pass |
+| `/` and `/admin` render the Admin Console with SOC Control menu | pass |
+| `/classic` renders Classic Dashboard with existing charts and remains directly accessible | pass |
 | `/soc` renders 7 KPI tiles + 3 donuts + 3 historical SVG charts **and** new Operational Metrics row | pass |
 | `/usecases` renders Cyber Kill Chain + use-case table + pagination | pass |
 | `/alerts` renders React grid, 13+1 columns, severity pie + type bars | pass |

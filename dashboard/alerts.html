@@ -14,6 +14,7 @@
     --border:#2a2f42; --text:#d6dae6; --muted:#8a90a5; --dim:#5d6377;
     --green:#8bc34a; --green2:#4caf50; --orange:#f09f33; --yellow:#e8d44d;
     --blue:#4a90d9; --red:#e0564a; --purple:#9575cd; --cyan:#4dd0e1;
+    --chart-green:#1d684f; --chart-yellow:#765318; --chart-orange:#765318; --chart-red:#873340;
   }
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{height:100%}
@@ -226,10 +227,9 @@
   <aside class="sidebar">
     <div class="sb-title">SOC AS-A-SERVICE</div>
     <nav class="nav">
-      <a class="open" href="#"><span class="ic">▦</span> Dashboards <span class="grp-caret">▾</span></a>
+      <a class="open" href="/admin"><span class="ic">▦</span> Admin Console</a>
       <a class="sub" href="/soc">Monitoring Overview</a>
       <a class="sub" href="/usecases">Monitoring Use Cases</a>
-      <a class="sub" href="/">Classic Dashboard</a>
       <a class="active" href="/alerts"><span class="ic">⚠</span> Alerts</a>
       <a href="/events"><span class="ic">◉</span> Event Explorer</a>
       <a href="/devices"><span class="ic">🖳</span> Sources &amp; Collection</a>
@@ -272,9 +272,9 @@ const ACTOR_KEY = "soc_actor";
 function currentActor(){ return localStorage.getItem(ACTOR_KEY) || "analyst-1"; }
 function setActor(a){ try { localStorage.setItem(ACTOR_KEY, a); } catch(e){} }
 
-const COLORS = { green:"#4caf50", yellow:"#c9a227", orange:"#d9822b", blue:"#4a90d9", red:"#e0564a" };
+const COLORS = { green:"var(--chart-green)", yellow:"var(--chart-yellow)", orange:"var(--chart-orange)", blue:"#315bef", red:"var(--chart-red)" };
 const SEV_ORDER = ["Low","Medium","High","Critical"];
-const SEV_COLOR = { Low:COLORS.green, Medium:COLORS.yellow, High:COLORS.orange, Critical:COLORS.red };
+const SEV_COLOR = { Low:COLORS.green, Medium:COLORS.yellow, High:COLORS.red, Critical:COLORS.red };
 const COLUMNS = [
   ["id","ID"],["weight","Priority Weight"],["severity","Severity"],["assigned","Assigned To"],
   ["name","Name"],["source","Source"],["type","Type"],["status","Status"],["escalated","Escalated"],

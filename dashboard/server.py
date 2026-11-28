@@ -95,6 +95,7 @@ class State:
     def __init__(self):
         self.lock = threading.Lock()
         self.mode = "live"
+        self.mode_generation = 0
         self.watch_dir = str(RAW)
         self.status = "starting"        # starting | idle | running | error
         self.step = ""
@@ -116,6 +117,7 @@ class State:
 
 
 STATE = State()
+MODE_CHANGED = threading.Event()
 
 
 def read_json(path):
@@ -199,29 +201,31 @@ class Store:
 
     Each file follows: {"schema_version": 1, "records": <dict|list>}.
     """
-    def __init__(self):
+    def __init__(self, directory=None):
         self.lock = threading.Lock()
-        STORE_DIR.mkdir(parents=True, exist_ok=True)
+        self.directory = Path(directory or STORE_DIR)
+        self.files = {key: self.directory / path.name for key, path in STORE_FILES.items()}
+        self.directory.mkdir(parents=True, exist_ok=True)
         try:
-            os.chmod(STORE_DIR, 0o700)
+            os.chmod(self.directory, 0o700)
         except OSError:
             pass
         self._cache = {}
-        for key, path in STORE_FILES.items():
+        for key, path in self.files.items():
             self._cache[key] = self._load(path, default_records=self._default_records(key))
         # seed analysts file if absent
-        if not STORE_FILES["analysts"].exists():
+        if not self.files["analysts"].exists():
             self._cache["analysts"] = {"schema_version": SCHEMA_VERSION, "records": DEFAULT_ANALYSTS}
-            self._atomic_write(STORE_FILES["analysts"], self._cache["analysts"])
+            self._atomic_write(self.files["analysts"], self._cache["analysts"])
         # seed empty integrations config if absent (never auto-populated with creds)
-        if not STORE_FILES["config"].exists():
+        if not self.files["config"].exists():
             self._cache["config"] = {"schema_version": SCHEMA_VERSION, "records": {
                 "fortigate":   {"configured": False, "endpoint": None},
                 "fortiedr":    {"configured": False, "endpoint": None},
                 "fortisoar":   {"configured": False, "endpoint": None},
                 "servicenow":  {"configured": False, "endpoint": None},
             }}
-            self._atomic_write(STORE_FILES["config"], self._cache["config"])
+            self._atomic_write(self.files["config"], self._cache["config"])
 
     @staticmethod
     def _default_records(key):
@@ -283,7 +287,7 @@ class Store:
 
     def _put_alert_mgmt(self, fp, record):
         self._cache["alerts"]["records"][fp] = record
-        self._atomic_write(STORE_FILES["alerts"], self._cache["alerts"])
+        self._atomic_write(self.files["alerts"], self._cache["alerts"])
 
     def ensure_alert_record(self, fp, seed_from_alert=None):
         rec = self._cache["alerts"]["records"].get(fp)
@@ -417,7 +421,7 @@ class Store:
         # cap in-memory audit at 10 000 entries (keep newest)
         if len(self._cache["audit"]["records"]) > 10000:
             self._cache["audit"]["records"] = self._cache["audit"]["records"][-10000:]
-        self._atomic_write(STORE_FILES["audit"], self._cache["audit"])
+        self._atomic_write(self.files["audit"], self._cache["audit"])
 
     def audit(self, alert_fp=None, incident_id=None, limit=200):
         with self.lock:
@@ -457,7 +461,7 @@ class Store:
             rec["updated_at"] = now
             rec["updated_by"] = actor
             self._cache["usecases"]["records"][rule_name] = rec
-            self._atomic_write(STORE_FILES["usecases"], self._cache["usecases"])
+            self._atomic_write(self.files["usecases"], self._cache["usecases"])
             self._append_audit(action="USECASE_PREF_CHANGED", actor=actor,
                                old=None, new=rec, note=f"rule={rule_name}")
             STATE.bump()
@@ -493,7 +497,7 @@ class Store:
         }
         with self.lock:
             self._cache["incidents"]["records"][incident_id] = rec
-            self._atomic_write(STORE_FILES["incidents"], self._cache["incidents"])
+            self._atomic_write(self.files["incidents"], self._cache["incidents"])
             self._append_audit(action="INCIDENT_CREATED", actor=actor,
                                incident_id=incident_id, new=rec)
             STATE.bump()
@@ -527,7 +531,7 @@ class Store:
             }
             rec["actions"].append(action_entry)
             rec["updated_at"] = action_entry["ts"]
-            self._atomic_write(STORE_FILES["incidents"], self._cache["incidents"])
+            self._atomic_write(self.files["incidents"], self._cache["incidents"])
             self._append_audit(action="INCIDENT_ACTION_" + status,
                                actor=actor, incident_id=incident_id,
                                new={"action": action, "status": status})
@@ -540,6 +544,51 @@ class Store:
 
 
 STORE = Store()
+DEMO_STORE = Store(STORE_DIR / "demo")
+
+
+def current_store():
+    with STATE.lock:
+        return DEMO_STORE if STATE.mode == "demo" else STORE
+
+
+class ModeSwitchError(ValueError):
+    def __init__(self, status_code, message):
+        super().__init__(message)
+        self.status_code = status_code
+
+
+def switch_mode(mode):
+    if mode not in ("live", "demo"):
+        raise ModeSwitchError(400, "mode must be 'live' or 'demo'")
+
+    with STATE.lock:
+        if mode == STATE.mode:
+            return False
+        if STATE.status == "running":
+            raise ModeSwitchError(409, "Wait for the current pipeline run to finish before switching modes.")
+        if mode == "live" and not Path(STATE.watch_dir).is_dir():
+            raise ModeSwitchError(409, f"Live watch folder is unavailable: {STATE.watch_dir}")
+
+        STATE.mode = mode
+        STATE.mode_generation += 1
+        STATE.status = "idle"
+        STATE.step = ""
+        STATE.error = ""
+        STATE.runs = 0
+        STATE.last_run_at = None
+        STATE.last_duration = None
+        STATE.history.clear()
+        STATE.first_seen.clear()
+        STATE.baseline_loaded = False
+        STATE.alerts_mtime = None
+        STATE.alerts_data = None
+        STATE.bump()
+        MODE_CHANGED.set()
+
+    if mode == "live":
+        load_alerts(force=True)
+    return True
 
 
 def load_alerts(force=False):
@@ -611,6 +660,8 @@ def run_pipeline(zscore, custom_cmd):
     DATA.mkdir(parents=True, exist_ok=True)
 
     with STATE.lock:
+        if STATE.mode != "live" or STATE.status == "running":
+            return False
         STATE.status, STATE.error, STATE.step = "running", "", "Copy logs"
         STATE.bump()
     t0 = time.time()
@@ -639,11 +690,13 @@ def run_pipeline(zscore, custom_cmd):
             STATE.runs += 1
             record_history()
             STATE.bump()
+        return True
     except Exception as e:  # keep the watcher alive, show the reason on the page
         with STATE.lock:
             STATE.status, STATE.step, STATE.error = "error", "", str(e)[-1500:]
             STATE.last_run_at, STATE.last_duration = time.time(), time.time() - t0
             STATE.bump()
+        return True
 
 
 def tail(text, n=25):
@@ -661,6 +714,12 @@ def log_signature(watch_dir):
     return tuple(sig)
 
 
+def wait_for_mode_change(timeout):
+    MODE_CHANGED.wait(timeout)
+    with STATE.lock:
+        MODE_CHANGED.clear()
+
+
 def watch_loop(args):
     # last_run_sig is the log state the newest results were built from.
     # None means "never ran", so the first pass runs the pipeline once.
@@ -669,17 +728,23 @@ def watch_loop(args):
     last_change = time.time()
     if args.no_initial_run:
         with STATE.lock:
-            STATE.status = "idle"
-            STATE.bump()
+            if STATE.mode == "live":
+                STATE.status = "idle"
+                STATE.bump()
     while True:
+        with STATE.lock:
+            live_mode = STATE.mode == "live"
+        if not live_mode:
+            wait_for_mode_change(args.interval)
+            continue
         sig = log_signature(STATE.watch_dir)
         if sig != prev_sig:
             prev_sig, last_change = sig, time.time()
         # run once the log has been quiet for `debounce` seconds, so a burst becomes one run
         if sig != last_run_sig and time.time() - last_change >= args.debounce:
-            run_pipeline(args.zscore, args.pipeline_cmd)
-            last_run_sig = sig     # lines added during the run make sig differ again: one more run
-        time.sleep(args.interval)
+            if run_pipeline(args.zscore, args.pipeline_cmd):
+                last_run_sig = sig  # lines added during the run make sig differ again: one more run
+        wait_for_mode_change(args.interval)
 
 
 # ──────────────────────────────────────────────────────────────
@@ -702,9 +767,6 @@ def demo_loop(args):
     rng = random.Random(7)
     alerts = []
     queries = 0
-    with STATE.lock:
-        STATE.status = "idle"
-        STATE.bump()
 
     def make():
         name, src, tac, tech = rng.choice(DEMO_RULES)
@@ -720,17 +782,30 @@ def demo_loop(args):
             "query_time": datetime.now().isoformat(timespec="seconds"),
         }
 
-    for _ in range(14):
-        alerts.append(make())
-    queries = 3200
-    first = True
+    active_generation = None
+    first = False
     while True:
+        with STATE.lock:
+            demo_mode = STATE.mode == "demo"
+            generation = STATE.mode_generation
+        if not demo_mode:
+            wait_for_mode_change(max(args.interval, 2.5))
+            continue
+        if generation != active_generation:
+            alerts = [make() for _ in range(14)]
+            queries = 3200
+            first = True
+            active_generation = generation
         if not first:
             queries += rng.randint(40, 160)
             for _ in range(rng.choice([0, 1, 1, 2, 3])):
                 alerts.append(make())
         now = time.time()
         with STATE.lock:
+            if STATE.mode != "demo" or STATE.mode_generation != generation:
+                continue
+            STATE.status = "idle"
+            STATE.error = ""
             for a in alerts:
                 fp = fingerprint(a)
                 if fp not in STATE.first_seen:
@@ -749,7 +824,7 @@ def demo_loop(args):
             STATE.baseline_loaded = True
             STATE.bump()
         first = False
-        time.sleep(max(args.interval, 2.5))
+        wait_for_mode_change(max(args.interval, 2.5))
 
 
 # ──────────────────────────────────────────────────────────────
@@ -808,8 +883,10 @@ def _health_band(pipeline_status, alerts_age, monitoring, has_alerts_file, inter
 
 
 def build_state():
-    mgmt_all = STORE.all_alert_mgmt()
     with STATE.lock:
+        mode = STATE.mode
+        store = DEMO_STORE if mode == "demo" else STORE
+        mgmt_all = store.all_alert_mgmt()
         d = STATE.alerts_data or {}
         alerts = list(d.get("alerts", []))
         now = time.time()
@@ -834,8 +911,8 @@ def build_state():
         ips = Counter(a.get("client_ip") for a in alerts if a.get("client_ip") not in (None, "multiple", "unknown"))
         doms = Counter(a.get("domain") for a in alerts if a.get("domain") not in (None, "N/A", "unknown"))
         techs = Counter(t for a in alerts for t in a.get("mitre_techniques", []))
-        meta = read_json(METADATA) or {}
-        monitoring = read_json(MONITOR)
+        meta = (read_json(METADATA) or {}) if mode == "live" else {}
+        monitoring = read_json(MONITOR) if mode == "live" else None
         try:
             alerts_mtime = ALERTS.stat().st_mtime
             alerts_age = now - alerts_mtime
@@ -845,17 +922,18 @@ def build_state():
             alerts_age = None
             has_alerts_file = bool(STATE.alerts_data)  # demo mode synthesises in-memory
         # In demo mode we build alerts in memory with no file; treat as fresh
-        if STATE.mode == "demo":
+        if mode == "demo":
             has_alerts_file = bool(STATE.alerts_data)
+            alerts_mtime = None
             alerts_age = 0 if has_alerts_file else None
         band, band_reasons = _health_band(STATE.status, alerts_age, monitoring,
                                           has_alerts_file, STATE.poll_interval)
-        sources = _collection_sources(alerts)
+        sources = [] if mode == "demo" else _collection_sources(alerts)
 
         return {
             "version": STATE.version,
             "now": now,
-            "mode": STATE.mode,
+            "mode": mode,
             "watch_dir": STATE.watch_dir,
             "pipeline": {
                 "status": STATE.status, "step": STATE.step, "error": STATE.error,
@@ -1211,7 +1289,7 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/analysts":
-            self.send_json(200, {"records": STORE.analysts(), "authenticated": False})
+            self.send_json(200, {"records": current_store().analysts(), "authenticated": False})
             return
 
         if path == "/api/alerts":
@@ -1235,9 +1313,12 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/devices":
+            with STATE.lock:
+                mode = STATE.mode
+                alerts = list((STATE.alerts_data or {}).get("alerts", []))
             self.send_json(200, {
                 "clients": _derive_devices(),
-                "sources": _collection_sources(list((STATE.alerts_data or {}).get("alerts", []))),
+                "sources": [] if mode == "demo" else _collection_sources(alerts),
                 "disclaimer": (
                     "This project does not ship a device-agent inventory. "
                     "Hostname/OS/last-seen are not available from DNS logs alone. "
@@ -1254,21 +1335,23 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/usecases":
+            store = current_store()
             self.send_json(200, {
-                "preferences": STORE.get_usecase_prefs(),
+                "preferences": store.get_usecase_prefs(),
                 "note": ("Dashboard Visibility toggles affect only this UI. "
                          "They do not disable detection rules in the pipeline."),
             })
             return
 
         if path == "/api/incidents":
-            self.send_json(200, {"records": STORE.incidents(),
-                                 "integrations": STORE.integrations()})
+            store = current_store()
+            self.send_json(200, {"records": store.incidents(),
+                                 "integrations": store.integrations()})
             return
 
         m = INCIDENT_RE.match(path)
         if m and not m.group(2):
-            inc = STORE.incident(m.group(1))
+            inc = current_store().incident(m.group(1))
             if not inc:
                 self.send_json(404, {"error": "incident not found"})
                 return
@@ -1284,7 +1367,7 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             fp = query.get("alert_fp", [None])[0]
             inc = query.get("incident_id", [None])[0]
-            self.send_json(200, {"records": STORE.audit(alert_fp=fp, incident_id=inc, limit=limit),
+            self.send_json(200, {"records": current_store().audit(alert_fp=fp, incident_id=inc, limit=limit),
                                  "authenticated": False})
             return
 
@@ -1303,7 +1386,24 @@ class Handler(BaseHTTPRequestHandler):
             self.proxy_training_api()
             return
 
+        if path == "/api/mode":
+            ok, body = _json_body(self)
+            if not ok:
+                self.send_json(400, body)
+                return
+            try:
+                changed = switch_mode(body.get("mode"))
+            except ModeSwitchError as exc:
+                self.send_json(exc.status_code, {"error": str(exc)})
+                return
+            self.send_json(200, {"ok": True, "mode": body["mode"], "changed": changed})
+            return
+
         if path == "/api/run":
+            with STATE.lock:
+                if STATE.mode != "live":
+                    self.send_json(409, {"error": "Run now is unavailable in demo mode."})
+                    return
             RUN_REQUESTS.set()
             self.send_json(200, {"ok": True})
             return
@@ -1346,8 +1446,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def _one_alert(self, fp):
         a = _find_alert_by_fp(fp)
-        mgmt = STORE.get_alert_mgmt(fp)
-        audit = STORE.audit(alert_fp=fp, limit=200)
+        store = current_store()
+        mgmt = store.get_alert_mgmt(fp)
+        audit = store.audit(alert_fp=fp, limit=200)
         if a is None and mgmt is None:
             return {"error": "alert not found", "fp": fp}
         return {
@@ -1408,11 +1509,12 @@ class Handler(BaseHTTPRequestHandler):
         a = _find_alert_by_fp(fp)
         if a is None:
             return {"error": "event not found", "fp": fp}
+        store = current_store()
         return {
             "fp": fp,
             "event": a,
-            "management": STORE.get_alert_mgmt(fp),
-            "audit": STORE.audit(alert_fp=fp, limit=50),
+            "management": store.get_alert_mgmt(fp),
+            "audit": store.audit(alert_fp=fp, limit=50),
         }
 
     def _alert_action(self, fp, action):
@@ -1426,8 +1528,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(404, {"error": "unknown action"})
             return
         action_internal = "note" if action == "notes" else action
-        code, resp = STORE.apply_alert_action(fp, action_internal, body, actor,
-                                              alert_hint=alert_hint or None)
+        code, resp = current_store().apply_alert_action(fp, action_internal, body, actor,
+                                                        alert_hint=alert_hint or None)
         self.send_json(code, resp)
 
     def _alerts_bulk(self):
@@ -1452,13 +1554,14 @@ class Handler(BaseHTTPRequestHandler):
         if action == "close":
             p["status"] = "Closed"
         internal = action_map[action]
+        store = current_store()
         for fp in fps[:200]:
             alert_hint = _find_alert_by_fp(fp) or {}
-            code, resp = STORE.apply_alert_action(fp, internal, p, actor,
+            code, resp = store.apply_alert_action(fp, internal, p, actor,
                                                   alert_hint=alert_hint or None)
             results.append({"fp": fp, "code": code, "ok": code == 200,
                             "error": resp.get("error") if code != 200 else None})
-        STORE._append_audit(action="BULK_" + action.upper(), actor=actor,
+        store._append_audit(action="BULK_" + action.upper(), actor=actor,
                             new={"count": len(fps), "action": action, "payload": payload})
         self.send_json(200, {
             "total": len(results),
@@ -1473,7 +1576,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(400, body)
             return
         actor = _actor(body)
-        code, resp = STORE.set_usecase_pref(
+        code, resp = current_store().set_usecase_pref(
             rule_name=body.get("rule_name"),
             visibility=body.get("visibility"),
             excluded=body.get("excluded"),
@@ -1487,7 +1590,7 @@ class Handler(BaseHTTPRequestHandler):
         if not ok:
             self.send_json(400, body)
             return
-        code, resp = STORE.create_incident(
+        code, resp = current_store().create_incident(
             alert_fps=body.get("alert_fps") or [],
             title=body.get("title") or "",
             severity=body.get("severity") or "Medium",
@@ -1500,7 +1603,7 @@ class Handler(BaseHTTPRequestHandler):
         if not ok:
             self.send_json(400, body)
             return
-        code, resp = STORE.record_incident_action(
+        code, resp = current_store().record_incident_action(
             incident_id=incident_id,
             action=body.get("action"),
             payload=body.get("payload") or {},
@@ -1555,7 +1658,7 @@ def manual_run_loop(args):
     while True:
         RUN_REQUESTS.wait()
         RUN_REQUESTS.clear()
-        if STATE.status != "running" and not args.demo:
+        if STATE.mode == "live" and STATE.status != "running":
             run_pipeline(args.zscore, args.pipeline_cmd)
 
 
@@ -1571,7 +1674,7 @@ def main():
     p.add_argument("--zscore", type=float, default=2.0)
     p.add_argument("--no-initial-run", action="store_true", help="show existing results first; run only on change")
     p.add_argument("--pipeline-cmd", default=None, help="replace the built-in pipeline with this shell command (testing)")
-    p.add_argument("--demo", action="store_true", help="invented alerts, no models or logs needed")
+    p.add_argument("--demo", action="store_true", help="start in demo mode; switch modes from the dashboard")
     args = p.parse_args()
 
     STATE.watch_dir = str(Path(args.watch).resolve())
@@ -1593,12 +1696,13 @@ def main():
     except RuntimeError as exc:
         sys.exit(str(exc))
 
-    threading.Thread(target=demo_loop if args.demo else watch_loop, args=(args,), daemon=True).start()
+    threading.Thread(target=demo_loop, args=(args,), daemon=True).start()
+    threading.Thread(target=watch_loop, args=(args,), daemon=True).start()
     threading.Thread(target=manual_run_loop, args=(args,), daemon=True).start()
 
     try:
         srv = ThreadingHTTPServer((args.host, args.port), Handler)
-        print(f"Dashboard: http://{args.host}:{args.port}   ({'demo data' if args.demo else 'watching ' + STATE.watch_dir})")
+        print(f"Dashboard: http://{args.host}:{args.port}   ({'starting in demo mode' if args.demo else 'watching ' + STATE.watch_dir})")
         srv.serve_forever()
     except KeyboardInterrupt:
         print("\nStopped.")

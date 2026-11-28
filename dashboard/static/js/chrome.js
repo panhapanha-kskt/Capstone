@@ -7,10 +7,9 @@
   "use strict";
 
   const NAV = [
-    {href:"#", icon:"▦", label:"Dashboards", cls:"open", caret:"▾"},
+    {href:"/admin", icon:"▦", label:"Admin Console", cls:"open"},
     {href:"/soc", label:"Monitoring Overview", key:"soc", cls:"sub"},
     {href:"/usecases", label:"Monitoring Use Cases", key:"usecases", cls:"sub"},
-    {href:"/", label:"Classic Dashboard", key:"classic", cls:"sub"},
     {href:"/alerts", icon:"⚠", label:"Alerts", key:"alerts"},
     {href:"/events", icon:"◉", label:"Event Explorer", key:"events"},
     {href:"/devices", icon:"🖳", label:"Sources & Collection", key:"devices"},

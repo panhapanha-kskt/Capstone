@@ -26,14 +26,22 @@
     ┌────────────────┼─────────────────────────┐
     ▼                ▼                         ▼
   Pages        Shared static            Management APIs
-  /, /soc,     /static/css/soc.css      POST /api/alerts/*
-  /usecases,   /static/js/chrome.js     POST /api/usecases/*
-  /alerts,                              POST /api/incidents/*
+  /, /admin    /static/css/soc.css      POST /api/alerts/*
+  /classic     /static/js/chrome.js     POST /api/usecases/*
+  /soc,        /static/css/workspace.css POST /api/incidents/*
+  /usecases,
+  /alerts,
   /events,
   /devices,
   /health,
   /incidents
 ```
+
+`/` and `/admin` serve the Admin Console. Its SOC Control menu switches
+between the existing SOC feature pages within the Admin Console; those
+pages remain available at their direct routes. `/classic` serves the
+Classic Dashboard directly and is intentionally not linked from SOC
+navigation.
 
 ## 2. Shared state
 
@@ -43,7 +51,7 @@ The in-memory `STATE` holds:
 - `history` — up to 120 run points.
 - `pipeline` — status/step/error/last_run_at/last_duration/runs.
 
-The persistent `STORE` holds:
+The persistent live `STORE` holds:
 - `alert_management` — one record per alert fingerprint (`fp`).
 - `usecase_preferences` — one record per rule name.
 - `incident_records` — created incidents + their actions.
@@ -51,14 +59,16 @@ The persistent `STORE` holds:
 - `analysts` — seeded roster.
 - `response_integrations` — SOAR integration configuration flags.
 
-Both are protected by a `threading.Lock`. Lock order when both are
-needed: `STATE.lock` → `STORE.lock`, never the reverse.
+Demo mode uses an isolated store under `dashboard/data/demo/`. `STATE`
+and each store are protected by a `threading.Lock`. When both are needed,
+the lock order is `STATE.lock` → selected store lock.
 
 ## 3. Data flow
 
 **Read path (every page):**
 
-1. Page loads inline HTML via `/` or `/soc` etc.
+1. A direct page loads inline HTML via its route; the Admin Console loads
+   SOC pages in its same-origin feature frame.
 2. Page polls `GET /api/state` every 3 s (every 5 s for Events).
 3. `build_state()` merges in-memory alert data with persisted
    management records by `fp`.
@@ -108,17 +118,20 @@ Management writes land only in `dashboard/data/`.
 
 ## 6. Demo vs real mode
 
-Both modes use identical management APIs and identical frontend code.
-The only difference is the shape of `alerts_data`:
+The Admin, Customer, and Classic dashboards control one server-wide mode
+through `POST /api/mode`; switching does not require another service or port.
+The live watcher pauses in Demo and resumes when Live is selected. A switch
+is rejected while a pipeline run is active.
 
-- `--demo` — `demo_loop` generates alerts with `details = {}` and an
-  in-memory alerts file; ML/z-score fields are legitimately empty.
-- `--watch <dir>` — `watch_loop` triggers the subprocess pipeline when
-  `*.log` files under the watch dir change, which produces a real
-  `data/processed/week4_unified_alerts.json`.
+- `--demo` optionally selects Demo on startup; the GUI can switch modes later.
+- Demo uses synthetic alerts with `details = {}`; ML/z-score fields are
+  legitimately empty.
+- Live uses the configured local watch folder and pipeline output.
+- Demo management records use `dashboard/data/demo/`; they cannot overwrite
+  live alert management, cases, audit history, or use-case preferences.
 
-Management records persist in both modes because they are keyed by
-`fp` (the fingerprint hash), which is deterministic across runs.
+Both modes use the same APIs and frontend behavior, with separate management
+stores so a demo does not contaminate live analyst records.
 
 ## 7. Future SOAR integration
 

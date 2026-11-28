@@ -65,6 +65,23 @@ removes none; existing Week 5 consumers remain compatible.
 }
 ```
 
+### `POST /api/mode`
+Switches the running dashboard service between live pipeline data and
+synthetic demo data without changing its port or restarting the process.
+The selection is shared by all browser tabs and dashboards on that service.
+
+**Request:**
+```json
+{"mode": "live"}
+```
+
+`mode` must be `"live"` or `"demo"`. The response is
+`{"ok": true, "mode": "...", "changed": true}`; `changed` is false when
+the requested mode is already active. Returns HTTP 409 if a pipeline run is
+active or the configured live watch folder is unavailable.
+Demo alert, case, audit, and use-case changes are stored separately from
+live management data.
+
 ### `POST /api/run`
 Triggers a one-off pipeline run. `{ "ok": true }`.
 

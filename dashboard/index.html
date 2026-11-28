@@ -4,8 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>DNS Detect Live</title>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/mode.js" defer></script>
 <style>
 :root {
+  color-scheme: light;
   --font-ui: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-data: ui-monospace, "SFMono-Regular", Consolas, Menlo, monospace;
   --plane: #f3f5f8; --surface: #fcfcfd; --ink: #0e1217; --ink-2: #4a5360; --ink-3: #7b838e;
@@ -13,13 +16,11 @@
   --blue: #2a78d6; --orange: #eb6834; --good: #0ca30c; --warn: #fab219; --critical: #d03b3b;
   --good-ink: #006300; --new-bg: rgba(42,120,214,.10);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
+:root[data-theme="dark"] {
     --plane: #0b0e12; --surface: #151a20; --ink: #eef1f4; --ink-2: #b9c0ca; --ink-3: #8a919b;
     --grid: #252c35; --axis: #343c47; --ring: rgba(255,255,255,.10); --wash: rgba(255,255,255,.06);
     --blue: #3987e5; --orange: #d95926; --good-ink: #0ca30c; --new-bg: rgba(57,135,229,.16);
     color-scheme: dark;
-  }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--plane); color: var(--ink); font: 14px/1.5 var(--font-ui);
@@ -35,6 +36,10 @@ h2 { font-size: 14px; font-weight: 600; }
 
 .top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; }
 .top-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.theme-toggle { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.mode-toggle { white-space: nowrap; }
+:root[data-mode="demo"] .mode-toggle { color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+.theme-icon { font-size: 15px; line-height: 1; }
 .badge { font: 600 11px var(--font-data); letter-spacing: .06em; padding: 3px 9px; border-radius: 999px; background: var(--wash); }
 .badge.demo { background: var(--warn); color: #0b0b0b; }
 .conn { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--ink-2); }
@@ -122,6 +127,8 @@ footer { color: var(--ink-3); font-size: 12px; }
       <a class="btn" href="/events" title="Event explorer">Events</a>
       <a class="btn" href="/health" title="Pipeline health">Health</a>
       <a class="btn" href="/training" title="Open the model training console">Training</a>
+      <button class="mode-toggle" type="button" data-mode-toggle disabled>Loading mode…</button>
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label">Dark mode</span></button>
       <button id="runBtn" type="button">Run now</button>
     </div>
   </div>

@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DNS Detect | Customer Dashboard</title>
+  <script src="/static/js/theme.js"></script>
+  <script src="/static/js/mode.js" defer></script>
   <link rel="stylesheet" href="/static/css/workspace.css">
 </head>
 <body>
@@ -36,6 +38,8 @@
       <header class="topbar">
         <div class="topbar-title">Customer security dashboard</div>
         <div class="topbar-actions">
+          <button class="button mode-toggle" type="button" data-mode-toggle disabled>Loading mode…</button>
+          <button class="button theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label">Dark mode</span></button>
           <button class="button" id="downloadReport">Download report</button>
           <div class="avatar">CL</div>
         </div>

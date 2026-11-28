@@ -16,6 +16,9 @@ models/*.json
 # Data outputs
 !data/processed/.gitkeep
 
+# Local dashboard demo management state
+/dashboard/data/demo/
+
 # Outputs
 outputs/
 !outputs/.gitkeep

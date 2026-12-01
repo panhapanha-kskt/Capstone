@@ -9,6 +9,7 @@
 #    ./scripts/train_models.sh                              # scan data/raw/
 #    ./scripts/train_models.sh --data-dir /path/to/folder   # scan a folder
 #    ./scripts/train_models.sh --files a.csv b.pcap c.log   # specific files
+#    ./scripts/train_models.sh --add-files new.json          # the live model's files + new ones
 #    ./scripts/train_models.sh --retrain                    # only files not trained before
 #    ./scripts/train_models.sh --force-retrain              # retrain on all given data
 #    ./scripts/train_models.sh --path-a-only | --path-b-only
@@ -105,7 +106,7 @@ FORCE_RETRAIN=false
 PATH_A_ONLY=false
 PATH_B_ONLY=false
 PATH_B_MODEL="dns_trafficformer"
-PATH_B_TYPE="trafficformer"   # Path B algorithm: trafficformer (autoencoder) or iforest (Isolation Forest)
+PATH_B_TYPE="iforest"   # Path B algorithm: iforest (Isolation Forest, default since 2026-11-19) or trafficformer (old autoencoder)
 N_DAYS=20
 CUSTOM_DATA_DIR=""
 PCAP_LABEL=""          # provenance label applied to every query in input pcaps (0/1)
@@ -114,6 +115,8 @@ BASE_MANIFEST="$PROJECT_ROOT/data/processed/splits/time_seed42.json"   # base sp
 NEW_SPLIT=false
 BASE_EXPLICIT=false
 declare -a EXTRA_FILES=()
+ADD_FILES=false          # --add-files: start from the live model's training files (training_provenance.json)
+FEEDBACK_FILE=""          # --feedback: analyst verdicts (scripts/export_feedback_labels.py)
 
 # ── ARG PARSING ────────────────────────────────────────────
 show_help() {
@@ -124,6 +127,10 @@ Usage:  ./scripts/train_models.sh [options]
 Data:
   --data-dir PATH     Scan a folder (3 levels deep) for .log .pcap .pcapng .json .csv
   --files F1 F2 ...   Train on specific files (can be combined with --data-dir)
+  --add-files F1 ...  "Train more data": the live model's training files (models/training_provenance.json)
+                      PLUS these new ones. Trees cannot be updated in place, so the model is
+                      rebuilt on old + new data; this option only saves you typing the old list.
+                      Stops if one of the live model's files is missing on this machine.
   --pcap-label 0|1    Label for every query in .pcap files (1 = attack, 0 = benign);
                       without it PCAPs are kept as unlabeled data
   (neither given)     Scan data/raw/ for .log .json .csv
@@ -143,11 +150,11 @@ Training:
   --retrain           Train only on files not trained before (skips the rest)
   --force-retrain     Retrain on all given data
   --path-a-only       Train only Path A (RF + GBT)
-  --path-b-only       Train only Path B (Trafficformer)
+  --path-b-only       Train only Path B
   --n-days N          Path B window size in queries (default: 20)
   --model-name NAME   Path B model save name (default: dns_trafficformer)
-  --path-b-model T    Path B algorithm: trafficformer (Transformer autoencoder, default)
-                      or iforest (Isolation Forest — trains in minutes instead of hours)
+  --path-b-model T    Path B algorithm: iforest (Isolation Forest, default; trains in minutes)
+                      or trafficformer (old Transformer autoencoder; slow, kept to reproduce old runs)
   --seed N            Seed for Path A, Path B and a fresh split (default: 42)
 
 Split (one split for Path A, Path B and fusion — saved as <models>/split_manifest.json):
@@ -164,6 +171,12 @@ Fusion:
 Output:
   --verbose, -v       Also stream the full training output (always written to logs/)
   --allow-heuristic-labels  EXPERIMENTAL: train even if some labels are heuristic / weak_behavioral
+
+Analyst feedback:
+  --feedback FILE     Add SOC analyst verdicts as labelled rows (data/feedback/verdict_labels.json from
+                      scripts/export_feedback_labels.py). Checked first: needs >= feedback.min_verdicts
+                      (50) usable verdicts, one row per alert, rows in the frozen test set dropped,
+                      at most feedback.max_rows (5000). Counts and the file hash go into the run record.
   --help, -h          Show this help
 
 Labels come from data/attack_manifest.csv when it exists, otherwise from heuristics.
@@ -190,7 +203,14 @@ while [[ $# -gt 0 ]]; do
     --verbose|-v)     VERBOSE=true;           shift ;;
     --eda-only)       EDA_ONLY=true;          shift ;;
     --allow-heuristic-labels) ALLOW_HEURISTIC_LABELS=true; shift ;;
+    --feedback)       FEEDBACK_FILE="${2:?--feedback needs a file}"; shift 2 ;;
     --files)
+      shift
+      while [[ $# -gt 0 && "$1" != --* ]]; do
+        EXTRA_FILES+=("$1"); shift
+      done ;;
+    --add-files)
+      ADD_FILES=true; FORCE_RETRAIN=true
       shift
       while [[ $# -gt 0 && "$1" != --* ]]; do
         EXTRA_FILES+=("$1"); shift
@@ -384,6 +404,59 @@ if [[ -n "$CUSTOM_DATA_DIR" ]]; then
     \( -iname "*.csv" -o -iname "*.json" -o -iname "*.pcap" \
        -o -iname "*.pcapng" -o -iname "*.log" \) \
     -print0 2>/dev/null)
+fi
+
+# Analyst verdicts (Week 7 Task 12): checked, then added as one more labelled JSON file. Their
+# label_source is "analyst" (trusted), so step 8 keeps their labels; new rows never go to test.
+FEEDBACK_REPORT=""
+if [[ -n "$FEEDBACK_FILE" ]]; then
+  [[ -f "$FEEDBACK_FILE" ]] || fail "Feedback file not found: $FEEDBACK_FILE"
+  FEEDBACK_CHECKED="$DATA_DIR/feedback_checked.json"
+  FEEDBACK_REPORT="$DATA_DIR/feedback_report.json"
+  FB_ARGS=(--input "$FEEDBACK_FILE" --output "$FEEDBACK_CHECKED" --report "$FEEDBACK_REPORT")
+  [[ "$NEW_SPLIT" == false && -f "$BASE_MANIFEST" ]] && FB_ARGS+=(--base-manifest "$BASE_MANIFEST")
+  if FB_LINE=$(PYTHONPATH="$PROJECT_ROOT/src${PYTHONPATH:+:$PYTHONPATH}" python3 -m dns_detect.ingest.feedback "${FB_ARGS[@]}" 2>"$TRAIN_LOG.feedback"); then
+    read -r FB_USED FB_ATTACK FB_BENIGN FB_DROPPED <<< "$FB_LINE"
+    EXTRA_FILES+=("$FEEDBACK_CHECKED")
+    later "Analyst feedback: $FB_USED verdict rows added ($FB_ATTACK attack, $FB_BENIGN benign; $FB_DROPPED dropped) → ${FEEDBACK_REPORT#"$PROJECT_ROOT"/}"
+  else
+    fail "Analyst feedback not used — $(tail -n 1 "$TRAIN_LOG.feedback")"
+  fi
+  cat "$TRAIN_LOG.feedback" >> "$TRAIN_LOG" 2>/dev/null || true
+fi
+
+# --add-files: the live model's own training files come first, then the new ones. The list is
+# read from models/training_provenance.json (not from this run's $MODELS_DIR), so a run into
+# runs/<name> still starts from what the live detector learned.
+if [[ "$ADD_FILES" == true ]]; then
+  LIVE_PROV="$PROJECT_ROOT/models/training_provenance.json"
+  [[ -f "$LIVE_PROV" ]] || fail "--add-files needs $LIVE_PROV (no live model to add to); use --files instead"
+  mapfile -t LIVE_FILES < <(python3 -c '
+import json, sys
+for f in json.load(open(sys.argv[1]))["source_files"]:
+    print(f["path"])' "$LIVE_PROV" 2>>"$TRAIN_LOG")
+  [[ ${#LIVE_FILES[@]} -gt 0 ]] || fail "--add-files: $LIVE_PROV lists no source files"
+  MISSING_LIVE=()
+  for f in "${LIVE_FILES[@]}"; do
+    [[ -f "$f" || -f "$PROJECT_ROOT/$f" ]] || MISSING_LIVE+=("$f")
+  done
+  if [[ ${#MISSING_LIVE[@]} -gt 0 ]]; then
+    fail "--add-files: ${#MISSING_LIVE[@]} of the live model's training files are not on this machine, so the new model would know LESS than the current one. Copy them first (e.g. from the Kali VM): ${MISSING_LIVE[*]}"
+  fi
+  NEW_LIST=("${EXTRA_FILES[@]+"${EXTRA_FILES[@]}"}")
+  EXTRA_FILES=()
+  for f in "${LIVE_FILES[@]}"; do [[ -f "$f" ]] && EXTRA_FILES+=("$f") || EXTRA_FILES+=("$PROJECT_ROOT/$f"); done
+  ADDED=0
+  for f in "${NEW_LIST[@]+"${NEW_LIST[@]}"}"; do
+    DUP=false
+    for g in "${EXTRA_FILES[@]}"; do [[ "$(realpath -m "$g")" == "$(realpath -m "$f")" ]] && { DUP=true; break; }; done
+    if [[ "$DUP" == true ]]; then
+      later "--add-files: $f is already a training file of the live model (not added twice)"
+    else
+      EXTRA_FILES+=("$f"); ADDED=$((ADDED + 1))
+    fi
+  done
+  later "--add-files: ${#LIVE_FILES[@]} file(s) of the live model + $ADDED new file(s); the model is rebuilt on all of them"
 fi
 
 for f in "${EXTRA_FILES[@]+"${EXTRA_FILES[@]}"}"; do
@@ -874,6 +947,17 @@ with open(meta_path, "w") as f:
     json.dump(meta, f, indent=2)
 print(f"  Metadata -> {meta_path}")
 PYEOF
+
+# Run record: git commit, pip freeze, input checksums, split hash, seed. In a separate run folder
+# (DNS_DETECT_MODELS_DIR) the merged labelled data is copied too, because data/processed is
+# rewritten by every run; the live models/ folder only gets the record.
+RECORD_ARGS=(--out "$MODELS_DIR" --provenance "$MEM_PROVENANCE" --split "$MEM_SPLIT" --seed "$SEED"
+             --merged "$MERGED_LABELED")
+[[ -n "$FEEDBACK_REPORT" && -f "$FEEDBACK_REPORT" ]] && RECORD_ARGS+=(--feedback-report "$FEEDBACK_REPORT")
+if [[ "$(cd "$MODELS_DIR" && pwd -P)" != "$(cd "$PROJECT_ROOT/models" 2>/dev/null && pwd -P)" ]]; then
+  RECORD_ARGS+=(--copy-merged)
+fi
+run python3 "$SCRIPT_DIR/run_record.py" "${RECORD_ARGS[@]}" || later "Run record not written (see log)"
 flush_notes
 
 ELAPSED=$(( $(date +%s) - START_TIME ))

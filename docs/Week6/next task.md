@@ -8,6 +8,20 @@ Week 6 progress so far: [WEEK6_PROGRESS_REPORT.md](WEEK6_PROGRESS_REPORT.md) · 
 
 Sources: the Week 5 checklist in [V3_BALANCED_TRAINING.md](../Week5/V3_BALANCED_TRAINING.md) (section 7), the Week 5 report [WEEK5_PROGRESS_REPORT.md](../Week5/WEEK5_PROGRESS_REPORT.md) (section 9.1), and the "not yet verified" list in [WEEK6_AUDIT_AND_FORTINET_ROADMAP.md](WEEK6_AUDIT_AND_FORTINET_ROADMAP.md) (section 1.6).
 
+## Status update 2026-11-19: Path B production tasks
+
+Results go in [PATH_B_REPORT.md](PATH_B_REPORT.md).
+
+| Task | Status |
+|---|---|
+| Mentor approval of the Isolation Forest Path B | ✅ approved 2026-11-17 |
+| T2: promote `runs/v3_iforest` to `models/` | ✅ 2026-11-19: copied from the Kali VM (archive SHA-256 verified), autoencoder archived in `models/archive/`, `models/MODEL_CARD.md`, smoke test 7/7 pass |
+| T9: error ranges for Path B (and every detector) | ✅ 2026-11-19: exact + domain-cluster bootstrap + seed spread; results in PATH_B_REPORT.md §3 (Path B FPR 9.7% on v3, 22.9% ± 1.3% on labelled_v3) |
+| T4: seed spread (2–16 false alarms on `labelled_v3`) | next; the spread comes from Path A's threshold, not Path B |
+| T3: 0.1% false-alarm target | after T4 |
+| T6: research items 6–8 (later traffic, verdict loader, review band + drift) | after T3; item 6 needs a newer benign capture |
+| T7: retraining on analyst feedback | blocked: 2 verdicts exist (one a test record); fewer than the ~50 needed |
+
 ---
 
 ## Contents
@@ -784,12 +798,12 @@ Not needed to close Week 5 or Week 6. Listed so they are not forgotten.
 
 **Close Week 6**
 
-- [ ] Task 8: all pages checked in demo mode
+- [x] Task 8: all pages checked in demo mode (2026-11-17, all 8 routes pass)
 - [x] Task 8: restart persistence confirmed (status, assignee, note and 3 audit entries kept after restart; 2026-11-14, Windows, demo mode)
 - [x] Task 8: invalid transition refused with 409 (Closed → Investigating: HTTP 409, `allowed: ["Open"]`; 2026-11-14)
-- [ ] Task 8: bulk Execute works
-- [ ] Task 8: real mode tested, or marked "not tested"
-- [ ] Task 8: TESTING_REPORT.md filled in, section 3.2 corrected
+- [x] Task 8: bulk Execute works (2026-11-17, selected multiple alerts, action confirmed, counts shown)
+- [x] Task 8: real mode marked "not tested" — pipeline log folder not available (2026-11-17)
+- [x] Task 8: TESTING_REPORT.md filled in with all results, section 3.2 corrected (2026-11-17)
 
 **Clean up**
 
@@ -805,5 +819,5 @@ Not needed to close Week 5 or Week 6. Listed so they are not forgotten.
 - [x] Task 10: Path B-only run reproduces recall 1.000 / FPR 9.341% / PR-AUC 1.0 (65.8 s, 2026-11-14)
 - [x] Task 10: full run `runs/v3_iforest` trained, training time recorded (39 min 5 s; fusion 1.0 recall / 7 false alarms, same as v3)
 - [x] Task 10: compared with v3 (fusion recall 1.0 / 7 false alarms, same as v3; Path B recall 1.0), CIC capture 3 checked (1 / 25,222)
-- [ ] Task 10: pipeline runs with `DNS_DETECT_MODELS_DIR=runs/v3_iforest`
-- [ ] Task 10: mentor agrees; result and reasoning written into the report
+- [x] Task 10: pipeline runs with `DNS_DETECT_MODELS_DIR=runs/v3_iforest` (2026-11-17)
+- [x] Task 10: mentor agrees; result and reasoning written into the report (2026-11-17)

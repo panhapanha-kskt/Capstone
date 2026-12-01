@@ -96,12 +96,13 @@ def test_dns_test_http_flow_saves_and_lists_synthetic_event(monkeypatch, tmp_pat
             headers={
                 "Origin": origin,
                 "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "content-type",
+                "Access-Control-Request-Headers": "content-type, x-soc-request",
             },
         )
         with urlopen(preflight, timeout=3) as response:
             assert response.status == 204
             assert response.headers["Access-Control-Allow-Origin"] == origin
+            assert response.headers["Access-Control-Allow-Headers"] == "Content-Type, X-SOC-Request"
 
         request = Request(
             f"{base_url}/api/dns-test/run",
@@ -111,7 +112,11 @@ def test_dns_test_http_flow_saves_and_lists_synthetic_event(monkeypatch, tmp_pat
                 "record_type": "A",
             }).encode(),
             method="POST",
-            headers={"Content-Type": "application/json", "Origin": origin},
+            headers={
+                "Content-Type": "application/json",
+                "X-SOC-Request": "1",
+                "Origin": origin,
+            },
         )
         with urlopen(request, timeout=3) as response:
             result = json.loads(response.read())
@@ -190,6 +195,7 @@ def test_dns_test_http_does_not_run_while_capture_is_suspended(monkeypatch, tmp_
         method="POST",
         headers={
             "Content-Type": "application/json",
+            "X-SOC-Request": "1",
             "Origin": "http://127.0.0.1:5188",
         },
     )

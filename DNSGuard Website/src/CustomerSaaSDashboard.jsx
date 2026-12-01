@@ -556,7 +556,7 @@ export default function CustomerSaaSDashboard({
     try {
       const data = await requestDnsTest("/api/dns-test/run", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-SOC-Request": "1" },
         body: JSON.stringify({
           org_id: orgId,
           domain: dnsTestDomain || organizationDomain,
@@ -582,7 +582,7 @@ export default function CustomerSaaSDashboard({
     try {
       const result = await requestDnsTest("/api/capture/register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-SOC-Request": "1" },
         body: JSON.stringify({ org_id: orgId, key: key.key }),
       });
       setCaptureAccess(result.access);
@@ -603,7 +603,7 @@ export default function CustomerSaaSDashboard({
     try {
       const result = await requestDnsTest("/api/capture/unlink", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "X-SOC-Request": "1" },
         body: JSON.stringify({ org_id: orgId }),
       });
       setCaptureAccess(result.access);

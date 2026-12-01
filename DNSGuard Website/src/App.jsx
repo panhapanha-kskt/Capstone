@@ -1,7 +1,7 @@
 import Checkout from "./Checkout";
 import { useState } from "react";
 import { auth } from "./firebase";
-import "./Auth.css"; 
+import "./Auth.css";
 import Auth from "./Auth";
 import "./App.css";
 import { DEMO_PLANS, formatMoney, getPlanPriceCents } from "./demoPlans";

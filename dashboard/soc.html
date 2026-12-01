@@ -45,203 +45,7 @@
       overflow: hidden
     }
 
-    /* ── top bar ───────────────────────────────── */
-    .topbar {
-      height: 46px;
-      background: var(--topbar);
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      gap: 18px;
-      padding: 0 14px;
-      position: relative;
-      z-index: 5
-    }
-
-    .logo {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 15px;
-      font-weight: 600;
-      color: #fff
-    }
-
-    .logo .mark {
-      width: 24px;
-      height: 24px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 35% 35%, #b3d96b, #6f9f33);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 12px;
-      color: #10240a;
-      font-weight: 800
-    }
-
-    .topnav {
-      display: flex;
-      gap: 16px;
-      color: var(--muted);
-      font-size: 12.5px
-    }
-
-    .topnav span {
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      gap: 4px
-    }
-
-    .topnav span:hover {
-      color: #fff
-    }
-
-    .caret {
-      font-size: 9px;
-      opacity: .7
-    }
-
-    .topbar .right {
-      margin-left: auto;
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      font-size: 12px;
-      color: var(--muted)
-    }
-
-    .pill {
-      border: 1px solid var(--green);
-      color: var(--green);
-      border-radius: 4px;
-      padding: 2px 10px;
-      display: flex;
-      gap: 5px;
-      align-items: center;
-      font-size: 11.5px
-    }
-
-    .select {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      padding: 3px 24px 3px 10px;
-      color: var(--text);
-      position: relative;
-      cursor: default
-    }
-
-    .select:after {
-      content: "▾";
-      position: absolute;
-      right: 8px;
-      color: var(--dim);
-      font-size: 9px;
-      top: 5px
-    }
-
-    .bell {
-      font-size: 15px;
-      cursor: pointer
-    }
-
-    .user {
-      display: flex;
-      align-items: center;
-      gap: 6px
-    }
-
-    .user:after {
-      content: "▾";
-      color: var(--dim);
-      font-size: 9px
-    }
-
-    /* ── layout ────────────────────────────────── */
-    .wrap {
-      display: flex;
-      height: calc(100vh - 46px)
-    }
-
-    .sidebar {
-      width: 196px;
-      min-width: 196px;
-      background: var(--sidebar);
-      border-right: 1px solid var(--border);
-      display: flex;
-      flex-direction: column;
-      padding-top: 10px
-    }
-
-    .sb-title {
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: .6px;
-      color: #fff;
-      padding: 8px 16px 12px
-    }
-
-    .nav {
-      flex: 1;
-      overflow-y: auto
-    }
-
-    .nav a {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 9px 16px;
-      color: var(--muted);
-      text-decoration: none;
-      font-size: 12.5px;
-      border-left: 3px solid transparent
-    }
-
-    .nav a .ic {
-      width: 16px;
-      text-align: center;
-      opacity: .85
-    }
-
-    .nav a:hover {
-      color: #fff;
-      background: #1c2032
-    }
-
-    .nav a.open {
-      color: #fff
-    }
-
-    .nav a.active {
-      color: #fff;
-      background: #222842;
-      border-left-color: var(--green)
-    }
-
-    .nav a.active .ic {
-      color: var(--green)
-    }
-
-    .nav .sub {
-      padding-left: 42px;
-      font-size: 12px
-    }
-
-    .nav .grp-caret {
-      margin-left: auto;
-      font-size: 9px;
-      color: var(--dim)
-    }
-
-    .sb-ver {
-      padding: 10px 16px;
-      color: var(--dim);
-      font-size: 11px
-    }
-
-    .main {
+        .main {
       flex: 1;
       overflow-y: auto;
       padding: 12px 14px 0
@@ -486,8 +290,16 @@
       flex: none
     }
 
+    /* Fixed-size chart box (audit 2026-11-27): .p-body's flex:1 made the stated height ignored, and the
+       inline SVG's baseline gap fed back into it, so each 3 s redraw grew every chart by ~5 px. */
     .chart-body {
-      height: 190px
+      flex: none;
+      height: 190px;
+      overflow: hidden
+    }
+
+    .chart-body > svg {
+      display: block
     }
 
     .chart-legend {
@@ -588,64 +400,61 @@
         opacity: .35
       }
     }
+
+    .attack { display: flex; gap: 10px; overflow-x: auto; padding: 4px 2px 8px }
+    .att-col { min-width: 150px; flex: 1 0 150px; display: flex; flex-direction: column; gap: 4px }
+    .att-tac { font-size: 11.5px; font-weight: 700; color: #e7eaf2; padding: 6px 8px; background: #262b3d; border-radius: 3px;
+      display: flex; justify-content: space-between }
+    .att-tac span { color: var(--muted, #8a90a5); font-weight: 600 }
+    .att-cell { display: flex; justify-content: space-between; padding: 6px 8px; border-radius: 3px; font-size: 11.5px; color: #fff }
+    .att-empty { color: #8a90a5; font-size: 12px; padding: 8px }
+    .fp-tbl { border-collapse: collapse; width: 100%; font-size: 12px }
+    .fp-tbl th, .fp-tbl td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #2a2f42 }
+    .fp-tbl th { color: #8a90a5; font-weight: 600 }
   </style>
+<link rel="stylesheet" href="/static/css/shell.css">
+<link rel="stylesheet" href="/static/css/soc-premium.css">
 </head>
 
 <body>
 
-  <div class="topbar">
-    <div class="logo"><span class="mark">◎</span> Capstone Project</div>
-    <div class="topnav">
-      <span>⠿ Services <span class="caret">▾</span></span>
-      <span>☉ Support <span class="caret">▾</span></span>
-    </div>
-    <div class="right">
-      <span class="pill" id="modePill"><span class="statusdot" id="statusDot"></span><span
-          id="modeLabel">Live</span></span>
-      <span class="select">English</span>
-      <span class="select">Theme: Dark</span>
-      <span class="bell">🔔</span>
-      <span class="user">👤 <span id="userLabel">soc-analyst@lab.local</span></span>
-    </div>
-  </div>
-
-  <div class="wrap">
-    <aside class="sidebar">
-      <div class="sb-title">SOC AS-A-SERVICE</div>
-      <nav class="nav">
-        <a class="open" href="/admin"><span class="ic">▦</span> Admin Console</a>
-        <a class="active sub" href="/soc">Monitoring Overview</a>
-        <a class="sub" href="/usecases">Monitoring Use Cases</a>
-        <a href="/alerts"><span class="ic">⚠</span> Alerts</a>
-        <a href="/events"><span class="ic">◉</span> Event Explorer</a>
-        <a href="/devices"><span class="ic">🖳</span> Sources &amp; Collection</a>
-        <a href="/health"><span class="ic">♥</span> Pipeline Health</a>
-        <a href="/incidents"><span class="ic">▤</span> Incidents</a>
-        <a href="#"><span class="ic">🔍</span> Forensic Analysis</a>
-        <a href="#"><span class="ic">≣</span> Audit Logs</a>
-        <a href="#"><span class="ic">⚙</span> Settings <span class="grp-caret">▸</span></a>
-      </nav>
-      <div class="sb-ver">v1.0 — Capstone</div>
-    </aside>
-
-    <main class="main">
+  <div id="app-chrome">
+  <main class="main">
+      <div class="soc-hero">
+        <div>
+          <div class="soc-eyebrow"><span class="soc-live-mark" aria-hidden="true"></span> SECURITY OPERATIONS / OVERVIEW</div>
+          <h1>Monitoring overview</h1>
+          <p>Live workflow signals, detection activity, and pipeline context in one place.</p>
+        </div>
+        <div class="soc-hero-actions" aria-label="Investigation routes">
+          <a href="/triage">Open triage <span aria-hidden="true">↗</span></a>
+          <a href="/alerts">Review alerts <span aria-hidden="true">↗</span></a>
+          <a href="/incidents">Incidents <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+      <div class="soc-data-bar" aria-label="Data freshness">
+        <span class="soc-data-source" id="socDataSource">Connecting to /api/state · /api/metrics</span>
+        <span id="stateFreshness" role="status" aria-live="polite">State: Loading</span>
+        <span id="metricsFreshness" role="status" aria-live="polite">Metrics: Loading</span>
+        <button type="button" id="socRetry" class="soc-retry" hidden>Retry refresh</button>
+      </div>
+      <div class="soc-spotlight" id="socSpotlight" aria-label="Current operations">
+        <a class="soc-spotlight-card" href="/alerts"><span class="soc-card-label">Active alerts</span><strong id="spotActive">—</strong><small>Open workflow</small></a>
+        <a class="soc-spotlight-card" href="/alerts"><span class="soc-card-label">High / Critical</span><strong id="spotHigh">—</strong><small>Detector totals</small></a>
+        <a class="soc-spotlight-card" href="/triage"><span class="soc-card-label">Unacknowledged</span><strong id="spotOpen">—</strong><small>Needs triage</small></a>
+        <a class="soc-spotlight-card" href="/triage"><span class="soc-card-label">Escalated</span><strong id="spotEscalated">—</strong><small>Tier 2 queue</small></a>
+        <a class="soc-spotlight-card" href="/health"><span class="soc-card-label">Pipeline health</span><strong id="spotHealth">—</strong><small>Inspect collection</small></a>
+        <a class="soc-spotlight-card" href="/triage"><span class="soc-card-label">Close approvals</span><strong id="spotApprovals">—</strong><small>Pending review</small></a>
+      </div>
+      <p class="soc-context-note">Detection totals, the bounded feed, and workflow records have different scopes. Pipeline health can include a stored monitoring report; <a href="/health">inspect its source and freshness</a> before acting on drift.</p>
       <div class="grid">
-
-        <!-- summary strip -->
-        <section class="panel summary">
-          <div class="p-head">SOC MONITORING SUMMARY <span class="info">ⓘ</span></div>
-          <div class="sum-row" id="summaryRow"></div>
+        <section class="panel c6">
+          <div class="p-head">QUERY RATE · PER SECOND · RECENT RUNS</div>
+          <div class="p-body chart-body"><svg id="rateChart" width="100%" height="100%"></svg></div>
         </section>
 
-        <!-- Week 6: operational metrics (persisted alert workflow, pipeline health) -->
-        <section class="panel summary">
-          <div class="p-head">OPERATIONAL METRICS <span class="info" title="Derived from persisted alert management + /api/health. 'Derived' statuses on the Alerts page are counted as Open unless the analyst has touched them.">ⓘ</span></div>
-          <div class="sum-row" id="opRow"></div>
-        </section>
-
-        <!-- row of donuts + categories -->
         <section class="panel c4">
-          <div class="p-head">ALERTS BY SEVERITY <span class="close-details">Close details</span></div>
+          <div class="p-head">ALERTS BY SEVERITY · DETECTOR TOTALS</div>
           <div class="p-body">
             <div class="donut-wrap">
               <div class="donut-box"><svg id="sevDonut" viewBox="0 0 120 120"></svg>
@@ -660,7 +469,7 @@
         </section>
 
         <section class="panel c4">
-          <div class="p-head">ALERTS BY STATUS <span class="close-details">Close details</span></div>
+          <div class="p-head">ALERTS BY STATUS · LAST 24 H</div>
           <div class="p-body">
             <div class="donut-wrap">
               <div class="donut-box"><svg id="stDonut" viewBox="0 0 120 120"></svg>
@@ -674,8 +483,37 @@
           </div>
         </section>
 
+
+        <!-- summary strip -->
+        <section class="panel summary">
+          <div class="p-head">PIPELINE &amp; FEED SNAPSHOT <span class="info" title="DNS client and domain counts use the bounded alert feed. Detection alerts and processed queries use detector totals.">ⓘ</span></div>
+          <div class="sum-row" id="summaryRow"></div>
+        </section>
+
+        <!-- Week 6: operational metrics (persisted alert workflow, pipeline health) -->
+        <section class="panel summary">
+          <div class="p-head">WORKFLOW METRICS <span class="info" title="Derived from persisted alert management + /api/health. 'Derived' statuses on the Alerts page are counted as Open unless the analyst has touched them.">ⓘ</span></div>
+          <div class="sum-row" id="opRow"></div>
+        </section>
+
+        <section class="panel summary">
+          <div class="p-head">SOC PERFORMANCE · LAST 24 H <span class="info" title="From /api/metrics. MTTD = alert time − DNS query time (pipeline latency). MTTA / MTTR = analyst acknowledge / resolve time − alert time. Ack SLA: High 15 min, Medium 60 min, Low 4 h.">ⓘ</span></div>
+          <div class="sum-row" id="perfRow"></div>
+        </section>
+
+        <section class="panel summary">
+          <div class="p-head">MITRE ATT&amp;CK COVERAGE · ALERTS PER TACTIC / TECHNIQUE <span class="info" title="Counts of alerts in the last 24 h by the tactics and techniques the detection rules tag them with.">ⓘ</span></div>
+          <div class="p-body"><div class="attack" id="attackMatrix"></div></div>
+        </section>
+
+        <section class="panel summary">
+          <div class="p-head">FALSE POSITIVES BY DETECTION RULE · LAST 24 H <span class="info" title="From analyst verdicts. FP = false positive (model logic), false positive (bad data) and legacy false_positive.">ⓘ</span></div>
+          <div class="p-body" id="fpRules"></div>
+        </section>
+
+        <!-- row of donuts + categories -->
         <section class="panel c4">
-          <div class="p-head">ALERTS BY SLA <span class="close-details">Close details</span></div>
+          <div class="p-head">ACK SLA · LAST 24 H</div>
           <div class="p-body">
             <div class="donut-wrap">
               <div class="donut-box"><svg id="slaDonut" viewBox="0 0 120 120"></svg>
@@ -690,7 +528,7 @@
         </section>
 
         <section class="panel c4">
-          <div class="p-head">OPEN ALERTS BY CATEGORY <span class="close-details">Close details</span></div>
+          <div class="p-head">ALERTS BY DETECTION RULE · DETECTOR TOTALS</div>
           <div class="p-body cat-body">
             <svg id="catBars" class="cat-bars" preserveAspectRatio="none"></svg>
             <div class="cat-legend" id="catLegend"></div>
@@ -699,19 +537,14 @@
 
         <!-- bottom charts -->
         <section class="panel c6">
-          <div class="p-head">AVERAGE LOG RATE (per second)</div>
-          <div class="p-body chart-body"><svg id="rateChart" width="100%" height="100%"></svg></div>
-        </section>
-
-        <section class="panel c6">
-          <div class="p-head">LOG COLLECTION BREAKDOWN
+          <div class="p-head">CUMULATIVE ALERTS BY SEVERITY · RECENT RUNS
             <span class="chart-legend" id="stackLegend"></span>
           </div>
           <div class="p-body chart-body"><svg id="stackChart" width="100%" height="100%"></svg></div>
         </section>
 
         <section class="panel c6">
-          <div class="p-head">THREAT DETECTION TREND
+          <div class="p-head">NEW ALERTS PER RUN · RECENT RUNS
             <span class="chart-legend" id="trendLegend"></span>
           </div>
           <div class="p-body chart-body"><svg id="trendChart" width="100%" height="100%"></svg></div>
@@ -719,28 +552,55 @@
       </div>
 
       <div class="footer">
-        <a href="#">Dashboards</a><a href="#">Reports</a><a href="#">Audit Logs</a>
-        <a href="#">Legal</a><a href="#">Privacy</a><a href="#">FAQ</a>
+        <a href="/">Classic dashboard</a><a href="/soc">Overview</a><a href="/health">Pipeline health</a><a href="/triage">Triage</a>
         <span class="copy">DNS Traffic Anomaly Detection — Capstone. All data local.</span>
       </div>
     </main>
   </div>
 
-  <script>
+  <script src="/static/js/chrome.js"></script>
+<script>
     "use strict";
+SOC.mount({active:"soc"});
+    document.body.classList.add("soc-overview");
     const $ = id => document.getElementById(id);
+    let stateUpdatedAt = null, metricsUpdatedAt = null;
+    let stateError = null, metricsError = null;
+    const stamp = d => d ? d.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"}) : "—";
+    function updateFreshness(){
+      $("stateFreshness").textContent = stateError
+        ? `State: ${stateUpdatedAt ? "Stale since " + stamp(stateUpdatedAt) : "Unavailable"} · ${stateError.message}`
+        : `State: ${stateUpdatedAt ? "Updated " + stamp(stateUpdatedAt) : "Loading"}`;
+      $("metricsFreshness").textContent = metricsError
+        ? `Metrics: ${metricsUpdatedAt ? "Stale since " + stamp(metricsUpdatedAt) : "Unavailable"} · ${metricsError.message}`
+        : `Metrics: ${metricsUpdatedAt ? "Updated " + stamp(metricsUpdatedAt) : "Loading"}`;
+      $("socRetry").hidden = !(stateError || metricsError);
+      document.body.classList.toggle("soc-data-stale", !!(stateError || metricsError));
+    }
+    function markMetrics(error){
+      metricsError = error;
+      if (!error) metricsUpdatedAt = new Date();
+      updateFreshness();
+    }
     const C = {
       green: "#8bc34a", green2: "#4caf50", orange: "#f09f33", yellow: "#e8d44d",
-      blue: "#4a90d9", red: "#e0564a", purple: "#9575cd", cyan: "#4dd0e1"
+      blue: "#4a90d9", red: "#e0564a", critical: "#bf4267", purple: "#9575cd", cyan: "#4dd0e1"
     };
     const CAT_COLORS = [C.orange, C.yellow, C.green, C.blue, C.purple, C.cyan, C.red];
     const fmt = n => n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1000 ? (n / 1000).toFixed(1) + "K" : String(n ?? 0);
     const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-    const hhmm = t => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0"); };
+    const timeLabel = (t, seconds) => {
+      const d = new Date(t * 1000);
+      const p = n => String(n).padStart(2, "0");
+      return p(d.getHours()) + ":" + p(d.getMinutes()) + (seconds ? ":" + p(d.getSeconds()) : "");
+    };
+    const showSeconds = pts => pts.length > 1 && pts[pts.length - 1].t - pts[0].t < 3600;
 
     /* ── donut ─────────────────────────────────── */
     function donut(svgId, parts) {                       // parts: [{v,color}]
       const svg = $(svgId), R = 46, CIRC = 2 * Math.PI * R;
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", parts.map(p => `${p.label}: ${p.v}`).join(", ") || "No data");
       const total = parts.reduce((s, p) => s + p.v, 0) || 1;
       let off = 0, out = "";
       for (const p of parts) {
@@ -764,6 +624,8 @@
     function catBars(rules) {
       const entries = Object.entries(rules || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
       const svg = $("catBars"), W = 300, max = Math.max(...entries.map(e => e[1]), 1);
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", entries.map(([name, value]) => `${name}: ${value}`).join(", ") || "No open alerts by category");
       const rowH = 20, H = Math.max(entries.length * rowH, 20);
       svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
       let out = "";
@@ -786,6 +648,8 @@
 
     function areaChart(svgId, pts, color) {              // pts: [{t,v}]
       const svg = $(svgId), { w, h } = sizeOf(svg);
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", pts.length ? `${pts.length} query-rate points; latest ${pts[pts.length-1].v.toFixed(2)} queries per second` : "No query-rate history");
       svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
       const padL = 34, padB = 18, padT = 8;
       const max = Math.max(...pts.map(p => p.v), 1);
@@ -803,13 +667,15 @@
             <path d="${line}" fill="none" stroke="${color}" stroke-width="1.6"/>`;
         pts.forEach((p, i) => { out += `<circle cx="${x(i)}" cy="${y(p.v)}" r="2.2" fill="${color}"/>`; });
         const step = Math.max(1, Math.ceil(pts.length / 6));
-        pts.forEach((p, i) => { if (i % step === 0) out += `<text x="${x(i)}" y="${h - 5}" text-anchor="middle" class="axis">${hhmm(p.t)}</text>`; });
+        pts.forEach((p, i) => { if (i % step === 0) out += `<text x="${x(i)}" y="${h - 5}" text-anchor="middle" class="axis">${timeLabel(p.t, showSeconds(pts))}</text>`; });
       }
       svg.innerHTML = out;
     }
 
     function stackChart(svgId, pts, series) {            // pts: [{t, vals:[..]}], series: [{label,color}]
       const svg = $(svgId), { w, h } = sizeOf(svg);
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", pts.length ? `${pts.length} cumulative alert snapshots; latest total ${pts[pts.length-1].vals.reduce((a,b)=>a+b,0)}` : "No cumulative alert history");
       svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
       const padL = 34, padB = 18, padT = 8;
       const totals = pts.map(p => p.vals.reduce((s, v) => s + v, 0));
@@ -831,13 +697,15 @@
           yTop -= bh;
         });
         const step = Math.max(1, Math.ceil(n / 6));
-        if (i % step === 0) out += `<text x="${cx}" y="${h - 5}" text-anchor="middle" class="axis">${hhmm(p.t)}</text>`;
+        if (i % step === 0) out += `<text x="${cx}" y="${h - 5}" text-anchor="middle" class="axis">${timeLabel(p.t, showSeconds(pts))}</text>`;
       });
       svg.innerHTML = out;
     }
 
     function trendChart(svgId, pts, series) {            // pts: [{t, vals:[..]}]
       const svg = $(svgId), { w, h } = sizeOf(svg);
+      svg.setAttribute("role", "img");
+      svg.setAttribute("aria-label", pts.length ? `${pts.length} new-alert run points; latest ${pts[pts.length-1].vals[0]} alerts` : "No new-alert run history");
       svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
       const padL = 34, padB = 18, padT = 8;
       const max = Math.max(...pts.flatMap(p => p.vals), 1);
@@ -857,7 +725,7 @@
       });
       if (pts.length) {
         const step = Math.max(1, Math.ceil(pts.length / 6));
-        pts.forEach((p, i) => { if (i % step === 0) out += `<text x="${x(i)}" y="${h - 5}" text-anchor="middle" class="axis">${hhmm(p.t)}</text>`; });
+        pts.forEach((p, i) => { if (i % step === 0) out += `<text x="${x(i)}" y="${h - 5}" text-anchor="middle" class="axis">${timeLabel(p.t, showSeconds(pts))}</text>`; });
       }
       svg.innerHTML = out;
     }
@@ -878,103 +746,156 @@
      <div class="sum-val">${i.val}</div><div class="sum-lab">${esc(i.label)}</div></div>`).join("");
     }
 
+    /* ── SOC KPIs + ATT&CK matrix from /api/metrics ── */
+    function dur(sec) {
+      if (sec == null) return "—";
+      if (sec < 60) return Math.round(sec) + " s";
+      if (sec < 3600) return (sec / 60).toFixed(1) + " min";
+      return (sec / 3600).toFixed(1) + " h";
+    }
+    let metricsBusy = false;
+    let latestState = null;
+    async function loadMetrics() {
+      if (metricsBusy) return;
+      metricsBusy = true;
+      try {
+        const r = await fetch("/api/metrics?hours=24", { cache: "no-store" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const m = await r.json();
+        const fpr = m.false_positive_rate;
+        const judged = Object.values(m.verdicts || {}).reduce((a, b) => a + b, 0);
+        const counts = m.status_counts || {};
+        const active = ["Open", "Acknowledged", "Investigating", "Escalated"].reduce((n, status) => n + (counts[status] || 0), 0);
+        const current = latestState || {};
+        const currentHigh = current.totals?.by_severity?.High || 0;
+        const band = current.health?.band || "Unknown";
+        $("spotActive").textContent = String(active);
+        $("spotOpen").textContent = String(counts.Open || 0);
+        $("spotEscalated").textContent = String(counts.Escalated || 0);
+        $("spotApprovals").textContent = String(m.pending_close_approvals ?? 0);
+        opRow([
+          { icon: "●", val: active, label: "Active Alerts", hint: "Open + Acknowledged + Investigating + Escalated" },
+          { icon: "◔", val: counts.Open || 0, cls: "warn", label: "Unacknowledged", hint: "Untouched alerts count as Open" },
+          { icon: "◑", val: counts.Investigating || 0, label: "Under Investigation" },
+          { icon: "⮝", val: counts.Escalated || 0, cls: "bad", label: "Escalated" },
+          { icon: "✓", val: counts.Resolved || 0, label: "Resolved" },
+          { icon: "▲", val: currentHigh, cls: "warn", label: "High severity (totals)" },
+          { icon: "🖳", val: (current.sources || []).length, label: "Collection Sources" },
+          { icon: "♥", val: band, cls: band === "Warning" ? "warn" : band === "Critical" ? "bad" : "", label: "Pipeline Health",
+            hint: (current.health?.reasons || []).join("; ") },
+        ]);
+
+        const statusItems = [
+          { label: "Open", v: counts.Open || 0, color: C.red },
+          { label: "Acknowledged", v: counts.Acknowledged || 0, color: C.orange },
+          { label: "Investigating", v: counts.Investigating || 0, color: C.yellow },
+          { label: "Escalated", v: counts.Escalated || 0, color: C.purple },
+          { label: "Resolved", v: counts.Resolved || 0, color: C.green },
+          { label: "Closed", v: counts.Closed || 0, color: C.blue },
+        ];
+        donut("stDonut", statusItems);
+        $("stTotal").textContent = m.alerts_in_window;
+        $("stLegend").innerHTML = legendHTML(statusItems, m.alerts_in_window);
+
+        const breached = m.ack_sla_breached || 0;
+        const slaItems = [
+          { label: "Not breached", v: Math.max(m.alerts_in_window - breached, 0), color: C.green2 },
+          { label: "Breached", v: breached, color: C.orange },
+        ];
+        donut("slaDonut", slaItems);
+        $("slaTotal").textContent = m.alerts_in_window;
+        $("slaLegend").innerHTML = legendHTML(slaItems, m.alerts_in_window);
+        $("perfRow").innerHTML = [
+          { icon: "⏱", val: dur(m.mttd_seconds.median), label: "MTTD (median)", hint: `n=${m.mttd_seconds.n}, p90 ${dur(m.mttd_seconds.p90)}` },
+          { icon: "✋", val: dur(m.mtta_seconds.median), label: "MTTA (median)", hint: `n=${m.mtta_seconds.n}, p90 ${dur(m.mtta_seconds.p90)}` },
+          { icon: "✓", val: dur(m.mttr_seconds.median), label: "MTTR (median)", hint: `n=${m.mttr_seconds.n}, p90 ${dur(m.mttr_seconds.p90)}` },
+          { icon: "⚑", val: m.ack_sla_breached, cls: m.ack_sla_breached ? "bad" : "", label: "Ack SLA breaches" },
+          { icon: "⚖", val: judged, label: "Alerts with verdict" },
+          { icon: "✗", val: fpr == null ? "—" : (fpr * 100).toFixed(1) + "%", cls: fpr > 0.5 ? "warn" : "", label: "False-positive rate", hint: "false_positive / all verdicts" },
+          { icon: "⮝", val: m.escalation_rate == null ? "—" : (m.escalation_rate * 100).toFixed(1) + "%", label: "Escalation rate", hint: "escalated / alerts with a disposition" },
+          { icon: "⏳", val: m.pending_close_approvals, cls: m.pending_close_approvals ? "warn" : "", label: "Close requests awaiting Tier 2" },
+          { icon: "🔇", val: m.suppressed_in_window, label: "Suppressed (UI)" },
+        ].map(i => `<div class="sum-item ${i.cls || ""}" title="${esc(i.hint || "")}"><div class="sum-ic">${i.icon}</div>
+          <div class="sum-val">${esc(i.val)}</div><div class="sum-lab">${esc(i.label)}</div></div>`).join("");
+
+        const rr = m.verdicts_by_rule || [];
+        $("fpRules").innerHTML = rr.length ? `<table class="fp-tbl"><thead><tr><th>Detection rule</th><th>Judged</th><th>True positive</th><th>False positive</th><th>FP rate</th></tr></thead><tbody>${
+          rr.map(r => `<tr><td>${esc(r.rule)}</td><td>${r.judged}</td><td>${r.true_positive}</td><td>${r.false_positive}</td>
+            <td>${(r.fp_rate * 100).toFixed(0)}%</td></tr>`).join("")}</tbody></table>`
+          : `<div class="att-empty">No verdicts yet. Verdicts from /triage and /alerts appear here per detection rule (tuning input for Tier 2/3).</div>`;
+
+        const tactics = Object.entries(m.attack_matrix || {}).sort((a, b) =>
+          Object.values(b[1]).reduce((x, y) => x + y, 0) - Object.values(a[1]).reduce((x, y) => x + y, 0));
+        const max = Math.max(1, ...tactics.flatMap(([, t]) => Object.values(t)));
+        $("attackMatrix").innerHTML = tactics.length ? tactics.map(([tac, techs]) => {
+          const total = Object.values(techs).reduce((x, y) => x + y, 0);
+          const cells = Object.entries(techs).sort((a, b) => b[1] - a[1]).map(([tech, n]) => {
+            const a = 0.18 + 0.82 * (n / max);
+            return `<div class="att-cell" style="background:rgba(217,130,43,${a.toFixed(2)})" title="${esc(tac)} · ${esc(tech)}: ${n} alerts">
+              <b>${esc(tech)}</b><span>${n}</span></div>`;
+          }).join("");
+          return `<div class="att-col"><div class="att-tac">${esc(tac)} <span>${total}</span></div>${cells}</div>`;
+        }).join("") : `<div class="att-empty">No alerts in the last 24 h.</div>`;
+        markMetrics(null);
+      } catch (e) { markMetrics(e); }
+      finally { metricsBusy = false; }
+    }
+
     /* ── render from /api/state ────────────────── */
     let lastVersion = -1;
     function render(s) {
+      $("socDataSource").textContent = `${s.mode === "demo" ? "DEMO · synthetic alerts" : "LIVE · observed data"} · /api/state · /api/metrics`;
       if (s.version === lastVersion) return;
-      lastVersion = s.version;
+      latestState = s;
 
       const t = s.totals || {}, sev = t.by_severity || {}, feed = s.feed || [];
-      const high = sev.High || 0, med = sev.Medium || 0, low = sev.Low || 0;
+      const critical = sev.Critical || 0, high = sev.High || 0, med = sev.Medium || 0, low = sev.Low || 0;
+      $("spotHigh").textContent = String(high + critical);
+      $("spotHealth").textContent = s.health?.band || "Unknown";
       const total = t.alerts || 0;
       const uniq = (k) => new Set(feed.map(f => f[k]).filter(Boolean)).size;
 
-      // top-bar status
-      $("modeLabel").textContent = s.mode === "demo" ? "Demo" : "Live";
-      const dot = $("statusDot");
-      dot.className = "statusdot" + (s.pipeline?.status === "running" ? " running" : s.pipeline?.status === "error" ? " error" : "");
-
       // 1. summary strip
       summary([
-        { icon: "🖳", val: uniq("client"), label: "Monitored Devices" },
-        { icon: "🌐", val: uniq("domain"), label: "Monitored Domains" },
+        { icon: "◫", val: uniq("client"), label: "DNS clients (feed)" },
+        { icon: "◎", val: uniq("domain"), label: "Domains (feed)" },
         { icon: "⟳", val: s.pipeline?.runs ?? 0, label: "Pipeline Runs" },
         { icon: "≣", val: fmt(t.queries || 0), label: "Processed Queries" },
-        { icon: "🛡", val: fmt(total), label: "Security Events" },
+        { icon: "◈", val: fmt(total), label: "Detection alerts" },
         { icon: "⚠", val: high, cls: "warn", label: "High Severity" },
-        { icon: "⮝", val: t.new_alerts || 0, cls: "bad", label: "Escalated Alerts" },
+        { icon: "⮝", val: t.new_alerts || 0, cls: "bad", label: "New Alerts (last 45 s)" },
       ]);
-
-      // Week 6 operational row — grounded in persisted alert management + /api/health
-      const mgmt = feed.map(f => f.management).filter(Boolean);
-      const open = mgmt.filter(m => m.status === "Open").length;
-      const ack  = mgmt.filter(m => m.status === "Acknowledged").length;
-      const inv  = mgmt.filter(m => m.status === "Investigating").length;
-      const esc_ = mgmt.filter(m => m.status === "Escalated" || m.escalated).length;
-      const res  = mgmt.filter(m => m.status === "Resolved").length;
-      // "Derived-Open" = feed items without a management record yet, treated as Open-ish
-      const derivedOpen = feed.filter(f => !f.management).length;
-      const unack = open + derivedOpen;
-      const srcCount = (s.sources || []).length;
-      const band = (s.health && s.health.band) || "Unknown";
-      const bandCls = band === "Healthy" ? "" : band === "Warning" ? "warn" : band === "Critical" ? "bad" : "";
-      opRow([
-        { icon: "●", val: open + ack + inv + esc_, label: "Active Alerts",
-          hint: "Open + Acknowledged + Investigating + Escalated (persisted only)" },
-        { icon: "◔", val: unack, cls: "warn", label: "Unacknowledged",
-          hint: "Open or Derived-Open (no analyst touch yet)" },
-        { icon: "◑", val: inv, label: "Under Investigation" },
-        { icon: "⮝", val: esc_, cls: "bad", label: "Escalated" },
-        { icon: "✓", val: res, label: "Resolved" },
-        { icon: "🔺", val: high, cls: "warn", label: "Critical Events (feed)" },
-        { icon: "🖳", val: srcCount, label: "Collection Sources" },
-        { icon: "♥", val: band, cls: bandCls, label: "Pipeline Health",
-          hint: (s.health && (s.health.reasons||[]).join("; ")) || "" },
-      ]);
+      loadMetrics();
 
       // 2. severity donut
       const sevItems = [
+        { label: "Critical", v: critical, color: C.critical },
         { label: "High", v: high, color: C.red }, { label: "Medium", v: med, color: C.orange },
-        { label: "Low", v: low, color: C.blue }];
+        { label: "Low", v: low, color: C.blue },
+        { label: "Other / unknown", v: Math.max(total - critical - high - med - low, 0), color: "#71879d" }];
       donut("sevDonut", sevItems);
       $("sevTotal").textContent = total;
       $("sevLegend").innerHTML = legendHTML(sevItems, total);
 
-      // 3. status donut (derived: Escalated=new, Confirmed=high, In Progress=medium, Closed=rest)
-      // feed holds the newest 150 alerts; alerts older than that count as Closed so
-      // the donut total always equals totals.alerts, same as the classic dashboard
-      const older = Math.max(total - feed.length, 0);
-      const nNew = feed.filter(f => f.is_new).length;
-      const nConf = feed.filter(f => !f.is_new && f.severity === "High").length;
-      const nProg = feed.filter(f => !f.is_new && f.severity === "Medium").length;
-      const nClos = Math.max(feed.length - nNew - nConf - nProg, 0) + older;
-      const stItems = [
-        { label: "Escalated", v: nNew, color: C.red }, { label: "Closed (Resolved)", v: nClos, color: C.green },
-        { label: "In Progress", v: nProg, color: C.yellow }, { label: "Confirmed", v: nConf, color: C.orange }];
-      donut("stDonut", stItems);
-      $("stTotal").textContent = total;
-      $("stLegend").innerHTML = legendHTML(stItems, total);
-
-      // 4. SLA donut: Met = alerts already triaged by a rule with MITRE mapping
-      const mapped = feed.filter(f => (f.techniques || []).length).length + older;
-      const slaItems = [
-        { label: "Met", v: mapped, color: C.green2 },
-        { label: "Unmapped", v: Math.max(total - mapped, 0), color: C.orange }];
-      donut("slaDonut", slaItems.filter(i => i.v).length ? slaItems : [{ label: "Met", v: 1, color: C.green2 }]);
-      $("slaTotal").textContent = total;
-      $("slaLegend").innerHTML = legendHTML(slaItems, total || 1);
-
-      // 5. categories
+      // 3. categories
       catBars(t.by_rule);
 
-      // 6-8. history charts
+      // History stores cumulative totals. Use adjacent snapshots for rates and new alerts.
       const hist = s.history || [];
-      // avg log rate = delta queries / delta t between runs
-      const rate = [];
+      const changes = [];
       for (let i = 1; i < hist.length; i++) {
-        const dt = Math.max(hist[i].t - hist[i - 1].t, 1);
-        rate.push({ t: hist[i].t, v: Math.max((hist[i].queries - hist[i - 1].queries) / dt, 0) });
+        const previous = hist[i - 1], current = hist[i];
+        const dt = current.t - previous.t;
+        if (dt <= 0 || current.total < previous.total || current.queries < previous.queries) continue;
+        changes.push({
+          t: current.t,
+          queriesPerSecond: (current.queries - previous.queries) / dt,
+          total: current.total - previous.total,
+          high: Math.max(current.high - previous.high, 0),
+          medium: Math.max(current.medium - previous.medium, 0),
+        });
       }
+      const rate = changes.slice(-24).map(p => ({ t: p.t, v: p.queriesPerSecond }));
       if (!rate.length && hist.length) rate.push({ t: hist[0].t, v: 0 });
       areaChart("rateChart", rate.slice(-24), C.blue);
 
@@ -983,21 +904,28 @@
       stackChart("stackChart", stackPts, stackSeries);
       miniLegend("stackLegend", stackSeries);
 
-      const trendSeries = [{ label: "Security Event", color: C.yellow }, { label: "Triaged Alerts", color: C.orange }, { label: "Escalated Alerts", color: C.red }];
-      const trendPts = hist.slice(-24).map(p => ({ t: p.t, vals: [p.total || 0, p.medium || 0, p.high || 0] }));
+      const trendSeries = [{ label: "All", color: C.yellow }, { label: "High", color: C.red }, { label: "Medium", color: C.orange }];
+      const trendPts = changes.slice(-24).map(p => ({ t: p.t, vals: [p.total, p.high, p.medium] }));
       trendChart("trendChart", trendPts, trendSeries);
       miniLegend("trendLegend", trendSeries);
+      lastVersion = s.version;
     }
 
-    async function tick() {
-      try {
-        const r = await fetch("/api/state", { cache: "no-store" });
-        if (r.ok) render(await r.json());
-      } catch (e) { /* server restarting; keep polling */ }
-    }
-    tick();
-    setInterval(tick, 3000);
-    window.addEventListener("resize", () => { lastVersion = -1; tick(); });
+    const overviewPoll = SOC.pollState(render, 3000, status => {
+      stateError = status.error;
+      if (!status.error) stateUpdatedAt = status.lastSuccess;
+      updateFreshness();
+    });
+    const metricsTimer = setInterval(() => { if (!document.hidden) loadMetrics(); }, 15000);
+    document.getElementById("socRetry").addEventListener("click", () => {
+      overviewPoll.forceTick();
+      loadMetrics();
+    });
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => { lastVersion = -1; overviewPoll.forceTick(); }, 150);
+    });
   </script>
 </body>
 

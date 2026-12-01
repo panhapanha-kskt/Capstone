@@ -111,13 +111,17 @@ ul.reasons { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13px
 footer { color: var(--ink-3); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .bar { transition: none; } }
 </style>
+<link rel="stylesheet" href="/static/css/shell.css">
+<link rel="stylesheet" href="/static/css/soc-premium.css">
+<link rel="stylesheet" href="/static/css/classic-premium.css">
 </head>
-<body>
-<div class="wrap">
-  <div class="top">
+<body class="soc-overview classic-dashboard">
+<div id="app-chrome"><main class="main"><div class="classic-page">
+  <div class="soc-hero">
     <div>
-      <div class="eyebrow">CADT capstone · DNS tunnel detection</div>
+      <div class="soc-eyebrow"><span class="soc-live-mark" aria-hidden="true"></span> SECURITY OPERATIONS / LIVE DASHBOARD</div>
       <h1>DNS Detect Live</h1>
+      <p>Live alerts, detection trends, and pipeline context in one place.</p>
     </div>
     <div class="top-right">
       <span class="badge" id="mode">LIVE</span>
@@ -129,8 +133,15 @@ footer { color: var(--ink-3); font-size: 12px; }
       <a class="btn" href="/training" title="Open the model training console">Training</a>
       <button class="mode-toggle" type="button" data-mode-toggle disabled>Loading mode…</button>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label">Dark mode</span></button>
+      <a class="btn" href="/soc">Monitoring overview</a>
+      <a class="btn" href="/alerts">Review alerts</a>
       <button id="runBtn" type="button">Run now</button>
     </div>
+  </div>
+
+  <div class="soc-data-bar" aria-label="Connection status">
+      <span class="badge" id="mode">LIVE</span>
+      <span class="conn"><span class="dot" id="dot"></span><span id="connText">Connecting</span></span>
   </div>
 
   <section class="card" aria-label="Pipeline status">
@@ -144,11 +155,11 @@ footer { color: var(--ink-3); font-size: 12px; }
     <div class="errbox" id="err" hidden></div>
   </section>
 
-  <section class="card kpis" aria-label="Summary">
-    <div class="kpi"><div class="eyebrow">Alerts</div><div class="v num"><span id="kAlerts">0</span><small id="kNew"></small></div><div class="d">Total from the latest run</div></div>
-    <div class="kpi"><div class="eyebrow">High</div><div class="v num" id="kHigh">0</div><div class="d">Needs a look first</div></div>
-    <div class="kpi"><div class="eyebrow">Medium</div><div class="v num" id="kMed">0</div><div class="d">Worth reviewing</div></div>
-    <div class="kpi"><div class="eyebrow">Queries analysed</div><div class="v num" id="kQ">0</div><div class="d" id="kMl">ML rules: –</div></div>
+  <section class="soc-spotlight" aria-label="Summary">
+    <a class="soc-spotlight-card kpi" href="/alerts"><span class="eyebrow">Alerts</span><strong class="v num"><span id="kAlerts">0</span><small id="kNew"></small></strong><span class="d">Total from the latest run</span></a>
+    <a class="soc-spotlight-card kpi" href="/alerts"><span class="eyebrow">High</span><strong class="v num" id="kHigh">0</strong><span class="d">Needs a look first</span></a>
+    <a class="soc-spotlight-card kpi" href="/alerts"><span class="eyebrow">Medium</span><strong class="v num" id="kMed">0</strong><span class="d">Worth reviewing</span></a>
+    <a class="soc-spotlight-card kpi" href="/health"><span class="eyebrow">Queries analysed</span><strong class="v num" id="kQ">0</strong><span class="d" id="kMl">ML rules: –</span></a>
   </section>
 
   <div class="grid">
@@ -190,10 +201,12 @@ footer { color: var(--ink-3); font-size: 12px; }
       <dl class="facts" id="monFacts"></dl>
     </section>
   </div>
-  <footer>Reads <code>data/processed/week4_unified_alerts.json</code> and <code>monitoring_report.json</code>. The page refreshes every 2 seconds; new results appear after each pipeline run.</footer>
-</div>
+  <footer>Reads <code>data/processed/week4_unified_alerts.json</code> and <code>monitoring_report.json</code>. The page refreshes every 3 seconds; new results appear after each pipeline run.</footer>
+</div></main></div>
 
+<script src="/static/js/chrome.js"></script>
 <script>
+SOC.mount({active:"classic"});
 (function () {
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
@@ -338,8 +351,16 @@ footer { color: var(--ink-3); font-size: 12px; }
     $("lastRun").textContent = ago(s.pipeline.last_run_at, Date.now() / 1000 + (s.now - s.clientNow));
   }
 
+  var etag = null;
   function poll() {
-    fetch("/api/state", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (s) {
+    if (document.hidden) return;
+    fetch("/api/state", { cache: "no-store", headers: etag ? { "If-None-Match": etag } : {} }).then(function (r) {
+      if (r.status === 304) { failed = 0; return null; }
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      etag = r.headers.get("ETag");
+      return r.json();
+    }).then(function (s) {
+      if (!s) return;
       failed = 0; s.clientNow = Date.now() / 1000; S = s;
       $("dot").className = "dot"; $("connText").textContent = "Connected";
       if (s.version !== lastVersion) { lastVersion = s.version; render(s); }
@@ -349,8 +370,9 @@ footer { color: var(--ink-3); font-size: 12px; }
       if (failed >= 2) { $("dot").className = "dot off"; $("connText").textContent = "Server not reachable"; }
     });
   }
-  $("runBtn").addEventListener("click", function () { fetch("/api/run", { method: "POST" }).then(poll); });
-  poll(); setInterval(poll, 2000); setInterval(function () { tick(S); }, 1000);
+  $("runBtn").addEventListener("click", function () { fetch("/api/run", { method: "POST", headers: { "Content-Type": "application/json", "X-SOC-Request": "1" }, body: JSON.stringify({ actor: localStorage.getItem("soc_actor") || "analyst-1" }) }).then(poll); });
+  poll(); setInterval(poll, 3000); setInterval(function () { tick(S); }, 1000);
+  document.addEventListener("visibilitychange", poll);
 })();
 </script>
 </body>

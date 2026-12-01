@@ -247,6 +247,7 @@ def test_admin_suspension_route_audits_and_resumes_capture(monkeypatch, tmp_path
                 method="POST",
                 headers={
                     "Content-Type": "application/json",
+                    "X-SOC-Request": "1",
                     "Origin": base_url,
                 },
             )
@@ -341,6 +342,7 @@ def test_capture_registration_route_starts_an_entitled_local_run(monkeypatch, tm
         method="POST",
         headers={
             "Content-Type": "application/json",
+            "X-SOC-Request": "1",
             "Origin": "http://127.0.0.1:5188",
         },
     )

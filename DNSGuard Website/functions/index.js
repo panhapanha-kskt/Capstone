@@ -622,7 +622,6 @@ exports.regenerateActivationKey = onCall(async (request) => {
     message: "Save this activation key now. It cannot be shown again.",
   };
 });
-
 exports.addViewer = onCall(async (request) => {
   const uid = requireAuth(request);
   const orgId = await requireOwner(uid);
@@ -845,4 +844,3 @@ exports.adminListAuditLogs = onCall(async (request) => {
     })),
   };
 });
-

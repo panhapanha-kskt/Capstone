@@ -17,9 +17,8 @@
       </div>
       <nav class="nav" id="adminNav">
         <a class="active" href="#overview" data-view="overview"><span class="nav-icon">⌂</span><span>Overview</span></a>
-        <a href="/customer"><span class="nav-icon">◫</span><span>Customer dashboard</span></a>
         <div class="nav-section">CUSTOMERS</div>
-        <a href="#customers" data-overview-target="customers"><span class="nav-icon">♙</span><span>Customer accounts</span></a>
+        <a href="#customerWorkspaces" data-overview-target="customerWorkspaces"><span class="nav-icon">♙</span><span>Customer accounts</span></a>
         <a href="#subscriptions" data-overview-target="subscriptions"><span class="nav-icon">◇</span><span>Subscriptions</span></a>
         <a href="#activation" data-overview-target="activation"><span class="nav-icon">⌨</span><span>Activation keys</span></a>
         <div class="nav-section">SOC CONTROL</div>
@@ -55,7 +54,7 @@
 
       <main class="content" id="overviewPanel">
         <div class="page-heading">
-          <div><h1>Customer overview</h1><p>Monitor customer environments and DNS detection health.</p></div>
+          <div><h1>Environment overview</h1><p>Local DNS health, demo entitlements, and customer monitoring controls. Billing and verification remain simulated.</p></div>
           <div class="last-updated" id="lastUpdated">Connecting...</div>
         </div>
 
@@ -63,10 +62,10 @@
 
         <div class="grid-2" id="customers">
           <section class="card">
-            <div class="card-head"><h2>Customers</h2><button id="refreshBtn">Refresh</button></div>
+            <div class="card-head"><h2>Monitored environments</h2><button id="refreshBtn">Refresh</button></div>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Customer</th><th>Status</th><th>Alerts</th><th>Queries</th><th>Last seen</th><th></th></tr></thead>
+                <thead><tr><th>Environment</th><th>Status</th><th>Alerts</th><th>Queries</th><th>Last seen</th></tr></thead>
                 <tbody id="customerRows"></tbody>
               </table>
             </div>
@@ -77,6 +76,19 @@
             <div id="systemHealth"></div>
           </section>
         </div>
+
+        <section class="card" id="customerWorkspaces">
+          <div class="card-head">
+            <div><h2>Customer workspaces</h2><p class="system-detail">Workspace entitlement and monitoring controls only; customer DNS logs remain private.</p></div>
+            <span class="status-pill status-info" id="workspaceSyncStatus">Connecting</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Organization</th><th>Domain verification</th><th>Plan</th><th>Subscription</th><th>Activation key</th><th>Monitoring</th><th>Admin action</th></tr></thead>
+              <tbody id="customerWorkspaceRows"></tbody>
+            </table>
+          </div>
+        </section>
 
         <div class="grid-2">
           <section class="card">
@@ -93,30 +105,25 @@
 
         <div class="grid-3" id="subscriptions">
           <section class="card">
-            <div class="card-head"><h2>Subscriptions</h2><a href="#customers">Manage</a></div>
-            <div class="system-row"><div><div class="system-name">Enterprise</div><div class="system-detail">Active customer plans</div></div><strong id="enterpriseCount">1</strong></div>
-            <div class="system-row"><div><div class="system-name">Expiring soon</div><div class="system-detail">Requires account review</div></div><span class="status-pill status-warning">0</span></div>
+            <div class="card-head"><h2>Subscriptions</h2><span class="status-pill status-info">Demo records</span></div>
+            <div class="system-row"><div><div class="system-name">Plan and status</div><div class="system-detail">Summary is synced from the local Firestore emulator.</div></div></div>
+            <div class="system-row"><div><div class="system-name">Real billing entitlement</div><div class="system-detail">No payment provider or production billing is connected.</div></div><span class="status-pill status-info">Demo only</span></div>
           </section>
           <section class="card" id="activation">
-            <div class="card-head"><h2>Activation keys</h2><button type="button">Create key</button></div>
-            <div class="system-row"><div><div class="system-name">Active keys</div><div class="system-detail">Licensed installations</div></div><strong>1</strong></div>
-            <div class="system-row"><div><div class="system-name">Available activations</div><div class="system-detail">Remaining server capacity</div></div><strong>4</strong></div>
+            <div class="card-head"><h2>Activation keys</h2><span class="status-pill status-info">DEMO keys</span></div>
+            <div class="system-row"><div><div class="system-name">Production licenses</div><div class="system-detail">License management is not connected in this demo.</div></div><span class="status-pill status-info">Unavailable</span></div>
+            <div class="system-row"><div><div class="system-name">Customer demo key status</div><div class="system-detail">Active key counts appear in the workspace summary above.</div></div><span class="status-pill status-info">Local only</span></div>
           </section>
           <section class="card" id="releases">
-            <div class="card-head"><h2>Software releases</h2><button type="button">Manage releases</button></div>
-            <div class="system-row"><div><div class="system-name">Detection agent</div><div class="system-detail">Latest release status</div></div><span class="status-pill status-healthy">Available</span></div>
-            <div class="system-row"><div><div class="system-name">Server package</div><div class="system-detail">Deployment package</div></div><span class="status-pill status-info">Managed</span></div>
+            <div class="card-head"><h2>Software releases</h2><span class="status-pill status-info">Not published</span></div>
+            <div class="system-row"><div><div class="system-name">Windows installer</div><div class="system-detail">No customer installer has been released.</div></div><span class="status-pill status-info">Coming soon</span></div>
+            <div class="system-row"><div><div class="system-name">Server package</div><div class="system-detail">Release management is not configured.</div></div><span class="status-pill status-info">Unavailable</span></div>
           </section>
         </div>
 
         <section class="card" id="installations">
-          <div class="card-head"><h2>Customer installations</h2><a href="#soc/sources" data-soc-page="sources">Open source inventory</a></div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Customer</th><th>Installation</th><th>Component</th><th>Status</th><th>Last heartbeat</th><th>Version</th></tr></thead>
-              <tbody id="installationRows"></tbody>
-            </table>
-          </div>
+          <div class="card-head"><h2>Customer installations</h2><span class="status-pill status-info">Not connected</span></div>
+          <div class="empty-note">The local demo does not register customer installations or publish installer versions.</div>
         </section>
       </main>
       <section class="soc-panel" id="socPanel" hidden aria-label="SOC Control feature">
@@ -129,6 +136,9 @@
     "use strict";
     let customerData = [];
     let allCustomerData = [];
+    let workspaceData = [];
+    let allWorkspaceData = [];
+    let workspaceError = "";
     let stateData = {};
     const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
     const fmt = value => new Intl.NumberFormat().format(Number(value || 0));
@@ -378,15 +388,17 @@
       const pipeline = stateData.pipeline || {};
       const sev = totals.by_severity || {};
       const customerCount = customerData.length;
+      const activeSubscriptions = workspaceData.filter(workspace => ["active", "past_due_grace", "cancelled_until_period_end"].includes(workspace.subscription_state)).length;
+      const activeKeys = workspaceData.filter(workspace => workspace.key_status === "Active").length;
 
       document.getElementById("kpis").innerHTML = `
-        <article class="kpi"><div class="kpi-label">Customers monitored</div><div class="kpi-value">${customerCount}</div><div class="kpi-foot"><span class="trend-up">All connected</span></div></article>
+        <article class="kpi"><div class="kpi-label">Environments monitored</div><div class="kpi-value">${customerCount}</div><div class="kpi-foot">Local demo environment</div></article>
         <article class="kpi"><div class="kpi-label">Active alerts</div><div class="kpi-value">${fmt(totals.alerts)}</div><div class="kpi-foot">${fmt(totals.new_alerts || 0)} new in this feed</div></article>
         <article class="kpi"><div class="kpi-label">Critical & high</div><div class="kpi-value">${fmt((sev.Critical || 0) + (sev.High || 0))}</div><div class="kpi-foot">Requires immediate review</div></article>
         <article class="kpi"><div class="kpi-label">Queries analyzed</div><div class="kpi-value">${fmt(totals.queries)}</div><div class="kpi-foot">${pipeline.runs || 0} pipeline runs</div></article>
-        <article class="kpi"><div class="kpi-label">Active subscriptions</div><div class="kpi-value">${customerCount}</div><div class="kpi-foot">${customerCount ? "No overdue accounts" : "No active accounts"}</div></article>
-        <article class="kpi"><div class="kpi-label">Server installations</div><div class="kpi-value">${fmt((stateData.sources || []).length)}</div><div class="kpi-foot">From collection inventory</div></article>
-        <article class="kpi"><div class="kpi-label">Activation keys</div><div class="kpi-value">1</div><div class="kpi-foot">1 active · 4 available</div></article>
+        <article class="kpi"><div class="kpi-label">Active subscriptions</div><div class="kpi-value">${fmt(activeSubscriptions)}</div><div class="kpi-foot">Local demo entitlement records</div></article>
+        <article class="kpi"><div class="kpi-label">DNS collection sources</div><div class="kpi-value">${fmt((stateData.sources || []).length)}</div><div class="kpi-foot">From local DNS logs</div></article>
+        <article class="kpi"><div class="kpi-label">Activation keys</div><div class="kpi-value">${fmt(activeKeys)}</div><div class="kpi-foot">Active demo keys only</div></article>
         <article class="kpi"><div class="kpi-label">Infrastructure status</div><div class="kpi-value">${esc(health.band || "Unknown")}</div><div class="kpi-foot">${esc(pipeline.status || "Unknown")} pipeline</div></article>`;
 
       document.getElementById("customerRows").innerHTML = customerData.map(customer => `
@@ -395,12 +407,28 @@
           <td><span class="status-pill ${statusClass(customer.status)}">${esc(customer.status)}</span></td>
           <td>${fmt(customer.alerts)}</td><td>${fmt(customer.queries)}</td>
           <td>${esc(relTime(customer.last_seen))}</td>
-          <td><div class="table-actions"><a class="tiny-button" href="/customer?id=${encodeURIComponent(customer.id)}">Open</a><a class="tiny-button" href="#soc/alerts" data-soc-page="alerts">Alerts</a></div></td>
-        </tr>`).join("") || `<tr><td colspan="6">No customers found</td></tr>`;
+        </tr>`).join("") || `<tr><td colspan="5">No customers found</td></tr>`;
+
+      document.getElementById("customerWorkspaceRows").innerHTML = workspaceData.map(workspace => `
+        <tr>
+          <td><div class="customer-cell"><div class="customer-logo">${esc(workspace.organization.charAt(0))}</div><div><strong>${esc(workspace.organization)}</strong></div></div></td>
+          <td><div>${esc(workspace.domain || "Not added")}</div><small>${esc(workspace.status)}</small></td>
+          <td>${esc(workspace.plan || "No plan")}</td>
+          <td>${esc(workspace.subscription || "Not active")}</td>
+          <td>${esc(workspace.key_status || "No active key")}</td>
+          <td><span class="status-pill ${workspace.monitoring === "Active" ? "status-healthy" : workspace.monitoring === "Suspended" ? "status-critical" : "status-info"}">${esc(workspace.monitoring || "Not linked")}</span></td>
+          <td>${workspace.suspended
+            ? `<button class="button workspace-action" type="button" data-monitoring-toggle data-org-id="${esc(workspace.id)}" data-suspended="false">Resume</button>`
+            : `<button class="button workspace-action" type="button" data-monitoring-toggle data-org-id="${esc(workspace.id)}" data-suspended="true">Suspend</button>`}</td>
+        </tr>`).join("") || `<tr><td colspan="7">${esc(workspaceError || "No customer workspaces found.")}</td></tr>`;
+      const workspaceStatus = document.getElementById("workspaceSyncStatus");
+      workspaceStatus.textContent = workspaceError ? "Sync unavailable" : "Local sync";
+      workspaceStatus.className = `status-pill ${workspaceError ? "status-warning" : "status-info"}`;
 
       document.getElementById("systemHealth").innerHTML = `
         <div class="system-row"><div><div class="system-name">Detection pipeline</div><div class="system-detail">${esc(pipeline.step || "Idle")}</div></div><span class="status-pill ${statusClass(health.band)}">${esc(health.band || "Unknown")}</span></div>
         <div class="system-row"><div><div class="system-name">Collection</div><div class="system-detail">${esc(stateData.sources?.length ? stateData.sources.map(source => typeof source === "string" ? source : source.name).filter(Boolean).join(", ") : "No source reported")}</div></div><span class="status-pill ${pipeline.status === "error" ? "status-critical" : "status-healthy"}">${esc(pipeline.status || "Unknown")}</span></div>
+        <div class="system-row"><div><div class="system-name">Customer capture access</div><div class="system-detail">${esc(stateData.capture?.message || "Checking local entitlement")}</div></div><span class="status-pill ${stateData.capture?.allowed ? "status-healthy" : stateData.capture?.status === "suspended" ? "status-critical" : "status-info"}">${esc(stateData.capture?.status || "Unknown")}</span></div>
         <div class="system-row"><div><div class="system-name">Latest run</div><div class="system-detail">${pipeline.last_duration != null ? `${pipeline.last_duration.toFixed(1)} seconds` : "Not available"}</div></div><span class="status-pill status-info">${fmt(pipeline.runs || 0)} runs</span></div>
         <div class="system-row"><div><div class="system-name">Retraining</div><div class="system-detail">${health.retrain_recommended ? "Recommendation available" : "No recommendation"}</div></div><span class="status-pill ${health.retrain_recommended ? "status-warning" : "status-healthy"}">${health.retrain_recommended ? "Review" : "Normal"}</span></div>`;
 
@@ -418,29 +446,31 @@
       }).join("") || `<div class="system-detail" style="align-self:center;width:100%;text-align:center">No query history yet.</div>`;
       document.getElementById("chartLabels").innerHTML = history.length ? `<span>Earlier</span><span>Latest run</span>` : "";
 
-      document.getElementById("enterpriseCount").textContent = fmt(customerCount);
-      document.getElementById("installationRows").innerHTML = customerData.map(customer => `
-        <tr>
-          <td><strong>${esc(customer.name)}</strong></td>
-          <td>${esc(customer.id)}-server-01</td>
-          <td>DNS Detection Server</td>
-          <td><span class="status-pill ${statusClass(customer.status)}">${esc(customer.pipeline_status || customer.status)}</span></td>
-          <td>${esc(relTime(customer.last_seen))}</td>
-          <td>v1.0</td>
-        </tr>`).join("") || `<tr><td colspan="6"><div class="empty-note">No installations reported.</div></td></tr>`;
+
 
       document.getElementById("lastUpdated").textContent = `Updated ${new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"})}`;
     }
 
     async function refresh() {
       try {
-        const [customersResponse, stateResponse] = await Promise.all([
+        const workspaceResponsePromise = fetch("/api/customer-workspaces", {cache:"no-store"})
+          .then(async response => {
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || "Workspace sync is unavailable.");
+            return result;
+          })
+          .catch(error => ({records:[], error:error.message || "Workspace sync is unavailable."}));
+        const [customersResponse, stateResponse, workspaceResponse] = await Promise.all([
           fetch("/api/customers", {cache:"no-store"}),
-          fetch("/api/state", {cache:"no-store"})
+          fetch("/api/state", {cache:"no-store"}),
+          workspaceResponsePromise
         ]);
         const [customers, state] = await Promise.all([customersResponse.json(), stateResponse.json()]);
         allCustomerData = customers.records || [];
         customerData = allCustomerData;
+        allWorkspaceData = workspaceResponse.records || [];
+        workspaceData = allWorkspaceData;
+        workspaceError = workspaceResponse.error || "";
         stateData = state;
         render();
       } catch (error) {
@@ -449,9 +479,34 @@
     }
 
     document.getElementById("refreshBtn").addEventListener("click", refresh);
+    document.getElementById("customerWorkspaceRows").addEventListener("click", async event => {
+      const button = event.target instanceof Element ? event.target.closest("[data-monitoring-toggle]") : null;
+      if (!button) return;
+      button.disabled = true;
+      const suspended = button.dataset.suspended === "true";
+      try {
+        const response = await fetch(`/api/customer-workspaces/${encodeURIComponent(button.dataset.orgId)}/suspension`, {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify({suspended})
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Could not update monitoring status.");
+        const status = document.getElementById("workspaceSyncStatus");
+        status.textContent = result.message;
+        status.className = `status-pill ${suspended ? "status-warning" : "status-healthy"}`;
+        await refresh();
+      } catch (error) {
+        const status = document.getElementById("workspaceSyncStatus");
+        status.textContent = error.message || "Monitoring update failed";
+        status.className = "status-pill status-critical";
+        button.disabled = false;
+      }
+    });
     document.getElementById("globalSearch").addEventListener("input", event => {
       const query = event.target.value.trim().toLowerCase();
       customerData = allCustomerData.filter(customer => customer.name.toLowerCase().includes(query) || customer.id.toLowerCase().includes(query));
+      workspaceData = allWorkspaceData.filter(workspace => [workspace.organization, workspace.domain].some(value => String(value || "").toLowerCase().includes(query)));
       render();
       if (!query) refresh();
     });

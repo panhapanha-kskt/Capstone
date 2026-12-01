@@ -20,6 +20,21 @@
   .detail .d-body{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
   pre.json{background:var(--panel2);border:1px solid var(--border);border-radius:3px;padding:10px;font-size:11.5px;
     color:#e8ebf4;white-space:pre-wrap;word-break:break-all;max-height:300px;overflow:auto}
+  .test-lab-panel{margin:0 0 16px;background:var(--panel);border:1px solid var(--border);border-radius:4px}
+  .test-lab-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:14px 16px;border-bottom:1px solid var(--border)}
+  .test-lab-head h2{margin:0 0 5px;color:#fff;font-size:14px}
+  .test-lab-head p{margin:0;color:var(--muted);font-size:11px;line-height:1.5}
+  .test-lab-badge{flex:none;padding:4px 7px;border:1px solid #6c5a27;border-radius:3px;color:#e8c86b;font-size:9px;font-weight:700}
+  .test-lab-table{width:100%;border-collapse:collapse;text-align:left}
+  .test-lab-table th,.test-lab-table td{padding:9px 12px;border-bottom:1px solid var(--border);font-size:11px;vertical-align:top}
+  .test-lab-table th{color:var(--muted);font-size:9px;text-transform:uppercase}
+  .test-lab-table td{color:#d8dce8;overflow-wrap:anywhere}
+  .test-lab-table tr:last-child td{border-bottom:0}
+  .test-lab-empty{padding:12px 16px;color:var(--muted);font-size:11px}
+  .test-lab-status{display:inline-block;padding:3px 6px;border-radius:3px;background:#202638;color:#cbd2e2;font-size:9px;text-transform:uppercase}
+  .test-lab-status.resolved{background:#123a2c;color:#68dfa1}
+  .test-lab-status.not_found,.test-lab-status.no_records,.test-lab-status.resolver_error{background:#3a2024;color:#ff9da3}
+  @media(max-width:700px){.test-lab-head{flex-direction:column}.test-lab-table{min-width:720px}}
 </style>
 </head>
 <body>
@@ -34,6 +49,21 @@ main.innerHTML = `
     <span class="subtitle">DNS detection events with ML, statistical, and rule-based fields direct from the pipeline.</span>
     <span class="right"><span id="mode-note" style="color:var(--muted);font-size:12px"></span></span>
   </div>
+  <section class="test-lab-panel" aria-labelledby="test-lab-title">
+    <div class="test-lab-head">
+      <div>
+        <h2 id="test-lab-title">DNS Test Lab · Synthetic Events</h2>
+        <p>Local website-to-dashboard test records. These are stored separately and are not pipeline detections or ML-scored alerts.</p>
+      </div>
+      <span class="test-lab-badge">SYNTHETIC · NO ML</span>
+    </div>
+    <div class="tbl-wrap">
+      <table class="test-lab-table">
+        <thead><tr><th>Timestamp</th><th>Domain</th><th>Type</th><th>Lookup result</th><th>Resolver time</th><th>Source</th></tr></thead>
+        <tbody id="test-events-body"><tr><td class="test-lab-empty" colspan="6">Loading test events…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
   <div class="filterbar">
     <span class="bar-label">Filters</span>
     <input id="f-q" placeholder="Global search…">
@@ -137,6 +167,29 @@ async function load(){
   }
 }
 
+async function loadDnsTestEvents(){
+  const tbody = document.getElementById("test-events-body");
+  try {
+    const data = await SOC.apiGET("/api/dns-test/events?limit=20");
+    const records = data.records || [];
+    tbody.innerHTML = records.length ? records.map(event => {
+      const result = event.records && event.records.length
+        ? event.records.join(", ")
+        : event.message || "No answer";
+      return `<tr>
+        <td class="num">${SOC.esc(SOC.fmtDate(event.timestamp))}</td>
+        <td>${SOC.esc(event.domain)}</td>
+        <td>${SOC.esc(event.record_type)}</td>
+        <td><span class="test-lab-status ${SOC.esc(event.status)}">${SOC.esc(event.status.replaceAll("_"," "))}</span> ${SOC.esc(result)}</td>
+        <td class="num">${SOC.esc(event.latency_ms)} ms</td>
+        <td>${SOC.esc(event.label)}</td>
+      </tr>`;
+    }).join("") : '<tr><td class="test-lab-empty" colspan="6">No DNS Test Lab events have been recorded.</td></tr>';
+  } catch(error) {
+    tbody.innerHTML = `<tr><td class="test-lab-empty" colspan="6">Unable to load local test events: ${SOC.esc(error.message)}</td></tr>`;
+  }
+}
+
 async function openDetail(fp){
   const host = document.getElementById("detail-host");
   host.innerHTML = `<div class="detail"><div class="d-head">Event ${SOC.esc(fp.slice(0,8))}
@@ -191,6 +244,8 @@ SOC.pollState(s => {
   document.getElementById("demo-nag").textContent = s.mode === "demo" ? "demo mode — ML/anomaly fields not generated" : "";
   load();
 }, 5000);
+loadDnsTestEvents();
+window.setInterval(loadDnsTestEvents, 10000);
 </script>
 </body>
 </html>

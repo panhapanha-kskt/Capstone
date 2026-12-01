@@ -1,0 +1,127 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOrgMember(orgId) {
+      return signedIn()
+        && exists(
+          /databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)
+        )
+        && get(
+          /databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)
+        ).data.active == true;
+    }
+
+    function isOrgOwner(orgId) {
+      return isOrgMember(orgId)
+        && get(
+          /databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)
+        ).data.role == 'Owner';
+    }
+
+    match /users/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create, update, delete: if false;
+    }
+
+    match /plans/{planId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /organizations/{orgId} {
+      allow read: if isOrgMember(orgId);
+      allow write: if false;
+
+      match /members/{memberId} {
+        allow read: if isOrgMember(orgId);
+        allow write: if false;
+      }
+    }
+
+    match /subscriptions/{subscriptionId} {
+      allow read: if resource.data.orgId is string
+        && isOrgMember(resource.data.orgId);
+      allow write: if false;
+    }
+
+    match /domains/{domainId} {
+      allow read: if resource.data.orgId is string
+        && isOrgMember(resource.data.orgId);
+      allow write: if false;
+    }
+
+    match /activation_keys/{keyId} {
+      allow read: if resource.data.orgId is string
+        && isOrgOwner(resource.data.orgId)
+        && !resource.data.keys().hasAny(['key', 'activationKey', 'secret', 'keyHash']);
+      allow write: if false;
+    }
+
+    match /audit_logs/{auditId} {
+      allow read: if resource.data.orgId is string
+        && isOrgOwner(resource.data.orgId);
+      allow write: if false;
+    }
+
+    match /dns_results/{resultId} {
+      allow read: if resource.data.orgId is string
+        && isOrgMember(resource.data.orgId);
+      allow write: if false;
+    }
+
+    match /dns_alerts/{alertId} {
+      allow read: if resource.data.orgId is string
+        && isOrgMember(resource.data.orgId);
+      allow write: if false;
+    }
+
+    match /sensors/{sensorId} {
+      allow read: if resource.data.orgId is string
+        && isOrgMember(resource.data.orgId);
+      allow write: if false;
+    }
+
+    match /invoices/{invoiceId} {
+      allow read: if resource.data.orgId is string
+        && isOrgOwner(resource.data.orgId);
+      allow write: if false;
+    }
+
+    match /payments/{paymentId} {
+      allow read: if resource.data.orgId is string
+        && isOrgOwner(resource.data.orgId);
+      allow write: if false;
+    }
+
+    match /orders/{orderId} {
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Server-only secrets, platform administration, and workflow records.
+    match /activation_key_secrets/{keyId} {
+      allow read, write: if false;
+    }
+
+    match /subscription_operations/{operationId} {
+      allow read, write: if false;
+    }
+
+    match /admins/{adminId} {
+      allow read, write: if false;
+    }
+
+    match /contact_requests/{requestId} {
+      allow read, write: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

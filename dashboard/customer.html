@@ -13,7 +13,7 @@
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark">C</div>
-        <div><div class="brand-name">Capstone Lab</div><div class="brand-mode">Customer workspace</div></div>
+        <div><div class="brand-name">Local demo</div><div class="brand-mode">Customer workspace</div></div>
       </div>
       <nav class="nav">
         <a class="active" href="/customer"><span class="nav-icon">⌂</span><span>Overview</span></a>
@@ -27,10 +27,9 @@
         <div class="nav-section">SUPPORT</div>
         <a href="#reports"><span class="nav-icon">≡</span><span>Reports</span></a>
         <a href="#settings"><span class="nav-icon">⚙</span><span>Settings</span></a>
-        <a href="/"><span class="nav-icon">⌘</span><span>Admin console</span></a>
       </nav>
       <div class="sidebar-foot">
-        <div class="sidebar-user"><div class="avatar">CL</div><div><div>Customer admin</div><small>Capstone Lab</small></div></div>
+        <div class="sidebar-user"><div class="avatar">LD</div><div><div>Demo workspace</div><small>Local environment</small></div></div>
       </div>
     </aside>
 
@@ -41,7 +40,7 @@
           <button class="button mode-toggle" type="button" data-mode-toggle disabled>Loading mode…</button>
           <button class="button theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark mode" aria-pressed="false"><span class="theme-icon" aria-hidden="true">☾</span><span class="theme-label">Dark mode</span></button>
           <button class="button" id="downloadReport">Download report</button>
-          <div class="avatar">CL</div>
+          <div class="avatar">LD</div>
         </div>
       </header>
 
@@ -92,23 +91,21 @@
 
         <div class="grid-3" id="subscription">
           <section class="card">
-            <div class="card-head"><h2>Subscription</h2><span class="status-pill status-healthy">Enterprise</span></div>
-            <div class="progress-meta"><span>DNS query allowance</span><strong id="queryAllowance">Live usage</strong></div>
-            <div class="usage-track"><div class="usage-bar" id="queryUsage" style="width:68%"></div></div>
-            <div class="system-detail" style="margin-top:10px">Renewal and billing details are managed by the DNS Detect team.</div>
+            <div class="card-head"><h2>Subscription</h2><span class="status-pill status-info">Demo only</span></div>
+            <div class="system-row"><div><div class="system-name">Paid subscription</div><div class="system-detail">No payment or billing entitlement is connected in this local demo.</div></div><span class="status-pill status-info">Not active</span></div>
+            <div class="system-row"><div><div class="system-name">DNS queries analyzed</div><div class="system-detail">From the latest local detection results.</div></div><strong id="queryCount">0</strong></div>
           </section>
 
           <section class="card" id="activation">
-            <div class="card-head"><h2>Activation key</h2><span class="status-pill status-healthy">Active</span></div>
-            <div class="key-box"><span class="key-value" id="activationKey">CSTP-LAB-••••-2026</span><button class="tiny-button" id="copyActivation" type="button">Copy</button></div>
-            <div class="system-detail" style="margin-top:10px">Installed 1 of 5 allowed servers</div>
+            <div class="card-head"><h2>Activation key</h2><span class="status-pill status-info">Not issued</span></div>
+            <div class="system-detail">Demo access does not issue a production activation key or register licensed installations.</div>
           </section>
 
           <section class="card" id="downloads">
-            <div class="card-head"><h2>Software downloads</h2></div>
+            <div class="card-head"><h2>Software downloads</h2><span class="status-pill status-info">Coming soon</span></div>
             <div class="action-card">
               <div class="action-icon">↓</div>
-              <div><h3>DNS Detection Agent</h3><p>Windows, Linux, and container packages</p><a class="tiny-button" href="/devices">View releases</a></div>
+              <div><h3>Windows installer</h3><p>No customer installer has been published for this demo.</p></div>
             </div>
           </section>
         </div>
@@ -139,7 +136,7 @@
 
       document.getElementById("protectionStatus").innerHTML = `
         <div class="system-row"><div><div class="system-name">DNS detection</div><div class="system-detail">${esc(pipeline.step || "Idle")}</div></div><span class="status-pill ${statusClass(health.band)}">${esc(health.band || "Unknown")}</span></div>
-        <div class="system-row"><div><div class="system-name">Collection sources</div><div class="system-detail">${esc((state.sources || []).length ? state.sources.join(", ") : "No source reported")}</div></div><span class="status-pill status-info">${fmt((state.sources || []).length)}</span></div>
+        <div class="system-row"><div><div class="system-name">Collection sources</div><div class="system-detail">${esc((state.sources || []).length ? state.sources.map(source => typeof source === "string" ? source : source.name).filter(Boolean).join(", ") : "No source reported")}</div></div><span class="status-pill status-info">${fmt((state.sources || []).length)}</span></div>
         <div class="system-row"><div><div class="system-name">ML detection</div><div class="system-detail">${totals.ml_active ? "Enabled" : "Status unavailable"}</div></div><span class="status-pill ${totals.ml_active ? "status-healthy" : "status-info"}">${totals.ml_active ? "Active" : "Unknown"}</span></div>
         <div class="system-row"><div><div class="system-name">Latest run</div><div class="system-detail">${pipeline.last_run_at ? new Date(pipeline.last_run_at * 1000).toLocaleString() : "Never"}</div></div><span class="status-pill status-info">${fmt(pipeline.runs || 0)} runs</span></div>`;
 
@@ -159,12 +156,12 @@
       }).join("") || `<div class="system-detail" style="align-self:center;width:100%;text-align:center">No activity history yet.</div>`;
 
       document.getElementById("customerUpdated").textContent = `Updated ${new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit", second:"2-digit"})}`;
-      document.getElementById("queryAllowance").textContent = fmt(totals.queries) + " queries";
+      document.getElementById("queryCount").textContent = fmt(totals.queries);
     }
 
     function downloadCsv() {
-      const rows = [["customer","rule","severity","client","domain","time"]];
-      (latestState.feed || []).forEach(alert => rows.push(["Capstone Lab", alert.rule || "", alert.severity || "", alert.client || "", alert.domain || "", alert.time || ""]));
+      const rows = [["environment","rule","severity","client","domain","time"]];
+      (latestState.feed || []).forEach(alert => rows.push(["Local demo", alert.rule || "", alert.severity || "", alert.client || "", alert.domain || "", alert.time || ""]));
       const csv = rows.map(row => row.map(value => `"${String(value).replace(/"/g,'""')}"`).join(",")).join("\n");
       const url = URL.createObjectURL(new Blob([csv], {type:"text/csv"}));
       const link = document.createElement("a");
@@ -182,15 +179,6 @@
     }
     document.getElementById("downloadReport").addEventListener("click", downloadCsv);
     document.getElementById("downloadInline").addEventListener("click", downloadCsv);
-    document.getElementById("copyActivation").addEventListener("click", async event => {
-      const key = document.getElementById("activationKey").textContent;
-      try {
-        await navigator.clipboard.writeText(key);
-        event.currentTarget.textContent = "Copied";
-      } catch (_) {
-        event.currentTarget.textContent = "Copy unavailable";
-      }
-    });
     refresh();
     setInterval(refresh, 5000);
   </script>

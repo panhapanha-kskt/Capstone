@@ -1,0 +1,365 @@
+.checkout-page {
+  min-height: 100vh;
+  padding: 45px 6%;
+  background: #080d0b;
+  color: #f2f5f3;
+}
+
+.checkout-container {
+  max-width: 930px;
+  margin: 0 auto;
+}
+
+.checkout-back,
+.checkout-secondary {
+  padding: 11px 17px;
+  color: #b9c9bf;
+  background: transparent;
+  border: 1px solid #30483a;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.checkout-back {
+  margin-bottom: 30px;
+}
+
+.checkout-back:hover,
+.checkout-secondary:hover {
+  color: #20d47b;
+  border-color: #20d47b;
+}
+
+.checkout-heading {
+  margin-bottom: 26px;
+}
+
+.checkout-label {
+  color: #20d47b;
+  font-size: 11px;
+  letter-spacing: 1.8px;
+  font-weight: 800;
+}
+
+.checkout-heading h1 {
+  margin: 12px 0;
+  font-size: 34px;
+}
+
+.checkout-heading p,
+.checkout-description {
+  max-width: 700px;
+  color: #91a198;
+  line-height: 1.7;
+}
+
+.checkout-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  padding: 0;
+  margin: 0 0 22px;
+  list-style: none;
+}
+
+.checkout-steps li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #76847b;
+  font-size: 12px;
+}
+
+.checkout-steps li span {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #30483a;
+  border-radius: 50%;
+}
+
+.checkout-steps li.current {
+  color: #40e69a;
+}
+
+.checkout-steps li.current span {
+  color: #07130b;
+  background: #40e69a;
+  border-color: #40e69a;
+  font-weight: 800;
+}
+
+.checkout-card,
+.checkout-result {
+  padding: 28px;
+  background: #101a15;
+  border: 1px solid #263b30;
+  border-radius: 14px;
+}
+
+.checkout-card h2,
+.checkout-result h2 {
+  margin: 0 0 10px;
+  font-size: 21px;
+}
+
+.checkout-plan-preview {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 17px;
+  margin: 20px 0;
+  background: #0a120e;
+  border: 1px solid #263b30;
+  border-radius: 9px;
+}
+
+.checkout-plan-preview div {
+  display: grid;
+  gap: 6px;
+}
+
+.checkout-plan-preview span {
+  color: #91a198;
+  font-size: 12px;
+}
+
+.checkout-plan-preview > strong {
+  color: #40e69a;
+  white-space: nowrap;
+}
+
+.checkout-duration-options,
+.mock-payment-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 22px 0;
+}
+
+.checkout-duration,
+.mock-payment-option {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 17px;
+  color: #f2f5f3;
+  text-align: left;
+  background: #0a120e;
+  border: 1px solid #30483a;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.checkout-duration.selected,
+.mock-payment-option.selected {
+  background: #10291c;
+  border-color: #20d47b;
+}
+
+.checkout-duration span,
+.mock-payment-option span {
+  color: #91a198;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mock-payment-options {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.checkout-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 17px;
+  margin: 22px 0;
+}
+
+.checkout-form label {
+  display: grid;
+  gap: 8px;
+  color: #c4d1c9;
+  font-size: 12px;
+}
+
+.checkout-form label:last-child {
+  grid-column: 1 / -1;
+}
+
+.checkout-form input {
+  width: 100%;
+  padding: 12px 13px;
+  color: #f2f5f3;
+  background: #0a120e;
+  border: 1px solid #30483a;
+  border-radius: 7px;
+  font: inherit;
+}
+
+.checkout-form input:focus {
+  outline: 2px solid rgba(32, 212, 123, .5);
+  border-color: #20d47b;
+}
+
+.checkout-note {
+  color: #829188;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.checkout-summary-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 14px 0;
+  border-bottom: 1px solid #263b30;
+}
+
+.checkout-summary-list span {
+  color: #a5b4aa;
+}
+
+.checkout-summary-list strong {
+  text-align: right;
+}
+
+.checkout-summary-list .checkout-due {
+  margin-top: 4px;
+  border-bottom: 0;
+  font-size: 17px;
+}
+
+.checkout-due strong {
+  color: #40e69a;
+}
+
+.checkout-actions,
+.checkout-result-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.checkout-continue {
+  min-width: 170px;
+  padding: 14px 18px;
+  color: #06130b;
+  background: #20d47b;
+  border: 0;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.checkout-continue:hover:not(:disabled) {
+  background: #5aedaa;
+}
+
+.checkout-continue:disabled,
+.checkout-secondary:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.checkout-error {
+  padding: 12px;
+  margin-top: 14px;
+  color: #ffc2c2;
+  background: rgba(220, 70, 70, .1);
+  border: 1px solid rgba(255, 115, 115, .25);
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.checkout-result {
+  text-align: center;
+}
+
+.checkout-result-icon {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto 16px;
+  color: #40e69a;
+  background: rgba(64, 230, 154, .1);
+  border: 1px solid rgba(64, 230, 154, .3);
+  border-radius: 50%;
+  font-size: 26px;
+  font-weight: 800;
+}
+
+.checkout-result.declined_demo .checkout-result-icon,
+.checkout-result.timeout_demo .checkout-result-icon {
+  color: #e7c56e;
+  border-color: rgba(231, 197, 110, .35);
+}
+
+.checkout-result > p {
+  max-width: 620px;
+  margin: 0 auto;
+  color: #a5b4aa;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.checkout-issued-key {
+  display: grid;
+  gap: 8px;
+  padding: 18px;
+  margin: 22px auto;
+  background: #0a120e;
+  border: 1px solid rgba(64, 230, 154, .3);
+  border-radius: 9px;
+}
+
+.checkout-issued-key span,
+.checkout-issued-key small {
+  color: #91a198;
+  font-size: 10px;
+  letter-spacing: .5px;
+}
+
+.checkout-issued-key strong {
+  color: #40e69a;
+  font-size: 20px;
+  letter-spacing: 1px;
+}
+
+.checkout-result-actions {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 700px) {
+  .checkout-page {
+    padding: 28px 16px;
+  }
+
+  .checkout-heading h1 {
+    font-size: 27px;
+  }
+
+  .checkout-steps {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 13px;
+  }
+
+  .checkout-card,
+  .checkout-result {
+    padding: 20px;
+  }
+
+  .mock-payment-options,
+  .checkout-form {
+    grid-template-columns: 1fr;
+  }
+
+  .checkout-form label:last-child {
+    grid-column: auto;
+  }
+}

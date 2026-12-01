@@ -23,6 +23,7 @@ Then open http://127.0.0.1:8000
 import argparse
 import hashlib
 import http.client
+import ipaddress
 import json
 import mimetypes
 import os
@@ -37,10 +38,12 @@ import threading
 import time
 import uuid
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlencode, urlparse
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent.parent
 HERE = Path(__file__).resolve().parent
@@ -100,6 +103,13 @@ class State:
         self.status = "starting"        # starting | idle | running | error
         self.step = ""
         self.error = ""
+        self.capture_access = {
+            "status": "unlinked",
+            "allowed": False,
+            "read_only": True,
+            "organization_id": None,
+            "message": "Register an active demo key to link the local capture.",
+        }
         self.started_at = time.time()
         self.last_run_at = None
         self.last_duration = None
@@ -164,6 +174,8 @@ STORE_FILES = {
     "audit":    STORE_DIR / "audit_log.json",
     "analysts": STORE_DIR / "analysts.json",
     "config":   STORE_DIR / "response_integrations.json",
+    "dns_test_events": STORE_DIR / "dns_test_events.json",
+    "capture_binding": STORE_DIR / "capture_binding.json",
 }
 SCHEMA_VERSION = 1
 
@@ -194,6 +206,80 @@ DEFAULT_ANALYSTS = [
 
 def _iso_now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+DNS_TEST_RECORD_TYPES = {
+    "A": socket.AF_INET,
+    "AAAA": socket.AF_INET6,
+}
+
+
+def normalize_dns_test_domain(value):
+    if not isinstance(value, str):
+        raise ValueError("Enter a domain name.")
+    domain = value.strip().rstrip(".")
+    if not domain or len(domain) > 253 or any(char.isspace() for char in domain):
+        raise ValueError("Enter a valid domain name without a URL or path.")
+    try:
+        ipaddress.ip_address(domain)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("Enter a domain name, not an IP address.")
+    try:
+        ascii_domain = domain.encode("idna").decode("ascii").lower()
+    except UnicodeError as exc:
+        raise ValueError("Enter a valid internationalized domain name.") from exc
+    labels = ascii_domain.split(".")
+    label_pattern = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+    if len(labels) < 2 or any(not label_pattern.fullmatch(label) for label in labels):
+        raise ValueError("Enter a valid fully qualified domain name.")
+    return ascii_domain
+
+
+def perform_dns_test_lookup(domain, record_type, resolver=None):
+    family = DNS_TEST_RECORD_TYPES.get(record_type)
+    if family is None:
+        raise ValueError("Record type must be A or AAAA.")
+    if resolver is None:
+        resolver = socket.getaddrinfo
+    started = time.perf_counter()
+    try:
+        answers = resolver(domain, None, family, socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        status = "not_found" if exc.errno == socket.EAI_NONAME else "resolver_error"
+        message = (
+            f"No {record_type} record was returned by the configured resolver."
+            if status == "not_found"
+            else f"The configured system DNS resolver failed: {exc}"
+        )
+        records = []
+    else:
+        records = list(dict.fromkeys(answer[4][0] for answer in answers))
+        status = "resolved" if records else "no_records"
+        message = None if records else f"No {record_type} record was returned."
+    return {
+        "domain": domain,
+        "record_type": record_type,
+        "status": status,
+        "records": records,
+        "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+        "message": message,
+    }
+
+
+def _allowed_local_origin(origin):
+    parsed_origin = urlparse(origin)
+    try:
+        origin_port = parsed_origin.port
+    except ValueError:
+        return False
+    return (
+        parsed_origin.scheme == "http"
+        and parsed_origin.hostname in ("127.0.0.1", "localhost")
+        and parsed_origin.path in ("", "/")
+        and origin_port in (*range(5173, 5191), 4173)
+    )
 
 
 class Store:
@@ -229,8 +315,10 @@ class Store:
 
     @staticmethod
     def _default_records(key):
-        if key in ("audit",):
+        if key in ("audit", "dns_test_events"):
             return []
+        if key == "capture_binding":
+            return {}
         return {}
 
     def _load(self, path, default_records):
@@ -275,6 +363,52 @@ class Store:
             except OSError:
                 pass
         os.replace(tmp, path)
+
+    def dns_test_events(self, limit=50):
+        with self.lock:
+            records = self._cache["dns_test_events"]["records"]
+            if not isinstance(records, list):
+                raise ValueError("Stored DNS Test Lab events are invalid.")
+            return list(records[:limit])
+
+    def add_dns_test_event(self, event):
+        with self.lock:
+            records = self._cache["dns_test_events"]["records"]
+            if not isinstance(records, list):
+                raise ValueError("Stored DNS Test Lab events are invalid.")
+            data = {
+                "schema_version": SCHEMA_VERSION,
+                "records": [event, *records][:100],
+            }
+            self._atomic_write(self.files["dns_test_events"], data)
+            self._cache["dns_test_events"] = data
+        return event
+
+    def capture_binding(self):
+        with self.lock:
+            binding = self._cache["capture_binding"]["records"]
+            if not isinstance(binding, dict):
+                raise ValueError("Stored local capture binding is invalid.")
+            return dict(binding)
+
+    def set_capture_binding(self, binding):
+        with self.lock:
+            data = {
+                "schema_version": SCHEMA_VERSION,
+                "records": dict(binding),
+            }
+            self._atomic_write(self.files["capture_binding"], data)
+            self._cache["capture_binding"] = data
+        return dict(binding)
+
+    def record_customer_action(self, action, organization_id, actor="local-admin"):
+        with self.lock:
+            self._append_audit(
+                action=action,
+                actor=actor,
+                note=f"organization_id={organization_id}",
+            )
+            STATE.bump()
 
     # ── alert management ────────────────────────────────────────
     def get_alert_mgmt(self, fp):
@@ -662,12 +796,19 @@ def run_pipeline(zscore, custom_cmd):
     with STATE.lock:
         if STATE.mode != "live" or STATE.status == "running":
             return False
+    if _stop_pipeline_without_entitlement():
+        return True
+    with STATE.lock:
         STATE.status, STATE.error, STATE.step = "running", "", "Copy logs"
         STATE.bump()
     t0 = time.time()
     try:
+        if _stop_pipeline_without_entitlement():
+            return True
         sync_logs(STATE.watch_dir)
         if custom_cmd:
+            if _stop_pipeline_without_entitlement():
+                return True
             with STATE.lock:
                 STATE.step = "Custom command"
                 STATE.bump()
@@ -676,6 +817,8 @@ def run_pipeline(zscore, custom_cmd):
                 raise RuntimeError("custom command failed:\n" + tail(r.stdout + r.stderr))
         else:
             for name, cmd, fatal in pipeline_steps(zscore):
+                if _stop_pipeline_without_entitlement():
+                    return True
                 with STATE.lock:
                     STATE.step = name
                     STATE.bump()
@@ -683,6 +826,8 @@ def run_pipeline(zscore, custom_cmd):
                                    text=True, timeout=900, encoding="utf-8", errors="replace")
                 if r.returncode != 0 and fatal:
                     raise RuntimeError(f"{name} failed:\n" + tail(r.stdout + r.stderr))
+        if _stop_pipeline_without_entitlement():
+            return True
         load_alerts(force=True)
         with STATE.lock:
             STATE.status, STATE.step = "idle", ""
@@ -697,6 +842,43 @@ def run_pipeline(zscore, custom_cmd):
             STATE.last_run_at, STATE.last_duration = time.time(), time.time() - t0
             STATE.bump()
         return True
+
+
+def _stop_pipeline_without_entitlement():
+    if CAPTURE_STOP_REQUEST.is_set():
+        access = dict(STATE.capture_access)
+        if access.get("allowed"):
+            access.update({
+                "allowed": False,
+                "read_only": True,
+                "status": "suspended",
+                "message": "Monitoring is suspended. Any pipeline step already running may finish; existing dashboard results are read-only.",
+            })
+            _set_cached_capture_access(access)
+        with STATE.lock:
+            if STATE.status == "running":
+                STATE.status, STATE.step = "idle", ""
+                STATE.bump()
+        return True
+    try:
+        access = _capture_access_state()
+    except (OSError, RuntimeError, ValueError) as exc:
+        access = {
+            "linked": bool(STORE.capture_binding().get("organization_id")),
+            "allowed": False,
+            "read_only": True,
+            "organization_id": STORE.capture_binding().get("organization_id"),
+            "status": "unavailable",
+            "message": f"Capture authorization could not be checked: {exc}",
+        }
+    _set_cached_capture_access(access)
+    if access.get("allowed"):
+        return False
+    with STATE.lock:
+        if STATE.status == "running":
+            STATE.status, STATE.step = "idle", ""
+            STATE.bump()
+    return True
 
 
 def tail(text, n=25):
@@ -788,7 +970,11 @@ def demo_loop(args):
         with STATE.lock:
             demo_mode = STATE.mode == "demo"
             generation = STATE.mode_generation
+            capture_access = dict(STATE.capture_access)
         if not demo_mode:
+            wait_for_mode_change(max(args.interval, 2.5))
+            continue
+        if capture_access.get("linked") and not capture_access.get("allowed"):
             wait_for_mode_change(max(args.interval, 2.5))
             continue
         if generation != active_generation:
@@ -935,6 +1121,7 @@ def build_state():
             "now": now,
             "mode": mode,
             "watch_dir": STATE.watch_dir,
+            "capture": dict(STATE.capture_access),
             "pipeline": {
                 "status": STATE.status, "step": STATE.step, "error": STATE.error,
                 "last_run_at": STATE.last_run_at, "last_duration": STATE.last_duration, "runs": STATE.runs,
@@ -1147,23 +1334,451 @@ def _safe_static(rel):
     return target
 
 
+def _firestore_document_root():
+    emulator_host = os.getenv("FIRESTORE_EMULATOR_HOST", "").strip()
+    if not emulator_host:
+        raise RuntimeError("This action requires the local Firestore emulator.")
+    if "://" not in emulator_host:
+        emulator_host = f"http://{emulator_host}"
+    parsed_host = urlparse(emulator_host)
+    if (
+        parsed_host.scheme != "http"
+        or parsed_host.hostname not in ("127.0.0.1", "localhost", "::1")
+        or not parsed_host.port
+        or parsed_host.path
+        or parsed_host.query
+        or parsed_host.fragment
+    ):
+        raise RuntimeError("This action only supports a localhost Firestore emulator.")
+
+    project_id = os.getenv("GCLOUD_PROJECT", "dnsguard-9e0e1").strip()
+    if not re.fullmatch(r"[a-z0-9-]+", project_id):
+        raise RuntimeError("GCLOUD_PROJECT is not a valid Firebase project id.")
+
+    return (
+        f"{parsed_host.scheme}://{parsed_host.netloc}/v1/projects/"
+        f"{project_id}/databases/(default)/documents"
+    )
+
+
+def _firestore_collection_documents(collection):
+    base_url = f"{_firestore_document_root()}/{collection}"
+    documents = []
+    page_token = ""
+    while True:
+        query = {"pageSize": 100}
+        if page_token:
+            query["pageToken"] = page_token
+        request = Request(
+            f"{base_url}?{urlencode(query)}",
+            headers={"Authorization": "Bearer owner"},
+        )
+        with urlopen(request, timeout=3) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        documents.extend(payload.get("documents", []))
+        page_token = payload.get("nextPageToken", "")
+        if not page_token:
+            break
+    return documents
+
+
+def _firestore_get_document(collection, document_id):
+    document_url = (
+        f"{_firestore_document_root()}/{collection}/"
+        f"{quote(document_id, safe='')}"
+    )
+    request = Request(document_url, headers={"Authorization": "Bearer owner"})
+    try:
+        with urlopen(request, timeout=3) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        if exc.code == 404:
+            return None
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Local Firestore request failed ({exc.code}): {detail}") from exc
+
+
+def _firestore_patch_document(collection, document_id, fields):
+    document_url = (
+        f"{_firestore_document_root()}/{collection}/"
+        f"{urllib.parse.quote(document_id, safe='')}"
+    )
+    query = urlencode([("updateMask.fieldPaths", name) for name in fields])
+    payload = json.dumps({"fields": fields}).encode("utf-8")
+    request = Request(
+        f"{document_url}?{query}",
+        data=payload,
+        method="PATCH",
+        headers={
+            "Authorization": "Bearer owner",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urlopen(request, timeout=3) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Local Firestore update failed ({exc.code}): {detail}") from exc
+
+
+def _firestore_value(fields, name, default=None):
+    value = fields.get(name)
+    if not isinstance(value, dict):
+        return default
+    for key in ("stringValue", "booleanValue", "timestampValue", "integerValue", "doubleValue"):
+        if key in value:
+            return value[key]
+    return default
+
+
+def _valid_workspace_id(value):
+    return isinstance(value, str) and re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9_-]{0,159}", value
+    ) is not None
+
+
+def _firestore_datetime(value):
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def _subscription_access(fields, now=None):
+    now = now or datetime.now(timezone.utc)
+    status = _firestore_value(fields, "status", "")
+    expiry = _firestore_datetime(_firestore_value(fields, "expiryDate"))
+    if expiry is None:
+        return False, "inactive", "The subscription has no valid expiry date."
+    if status in ("Active", "Trialing") and expiry > now:
+        return True, "active", "Subscription is active."
+    if status == "Past due" and expiry + timedelta(days=7) > now:
+        return True, "past_due_grace", "Subscription is in its seven-day demo grace period."
+    if status == "Cancelled" and _firestore_value(fields, "cancelAtPeriodEnd") is True and expiry > now:
+        return True, "cancelled_until_period_end", "Cancelled subscription remains active through its period end."
+    if expiry <= now or status == "Past due":
+        return False, "expired", "The subscription entitlement has expired."
+    return False, "inactive", "The subscription is not active."
+
+
+def _capture_access_state(organization_id=None):
+    binding = STORE.capture_binding()
+    bound_org = binding.get("organization_id")
+    if not bound_org:
+        return {
+            "linked": False,
+            "allowed": False,
+            "read_only": True,
+            "organization_id": None,
+            "status": "unlinked",
+            "message": "Register an active demo key to link the local capture.",
+        }
+    if organization_id and organization_id != bound_org:
+        return {
+            "linked": False,
+            "allowed": False,
+            "read_only": True,
+            "organization_id": None,
+            "status": "unlinked",
+            "message": "This workspace is not linked to the local capture.",
+        }
+
+    key_document_id = binding.get("key_document_id")
+    subscription_id = binding.get("subscription_id")
+    if not key_document_id or not subscription_id:
+        raise ValueError("Stored local capture binding is incomplete.")
+
+    organization = _firestore_get_document("organizations", bound_org)
+    if not organization:
+        return {
+            "linked": True,
+            "allowed": False,
+            "read_only": True,
+            "organization_id": bound_org,
+            "status": "inactive",
+            "message": "The linked organization no longer exists in the local emulator.",
+        }
+    organization_fields = organization.get("fields", {})
+    if _firestore_value(organization_fields, "monitoringSuspended", False) is True:
+        return {
+            "linked": True,
+            "allowed": False,
+            "read_only": True,
+            "organization_id": bound_org,
+            "status": "suspended",
+            "message": "Monitoring is suspended. Any pipeline step already running may finish; existing dashboard results are read-only.",
+        }
+
+    key_document = _firestore_get_document("activation_keys", key_document_id)
+    key_fields = (key_document or {}).get("fields", {})
+    if (
+        not key_document
+        or _firestore_value(key_fields, "status") != "active"
+        or _firestore_value(key_fields, "orgId") != bound_org
+        or _firestore_value(key_fields, "subscriptionId") != subscription_id
+    ):
+        return {
+            "linked": True,
+            "allowed": False,
+            "read_only": True,
+            "organization_id": bound_org,
+            "status": "key_inactive",
+            "message": "The linked demo key is revoked or no longer matches this workspace.",
+        }
+
+    subscription = _firestore_get_document("subscriptions", subscription_id)
+    subscription_fields = (subscription or {}).get("fields", {})
+    if (
+        not subscription
+        or _firestore_value(subscription_fields, "orgId") != bound_org
+    ):
+        allowed, entitlement_status, message = (
+            False,
+            "inactive",
+            "The linked subscription is unavailable.",
+        )
+    else:
+        allowed, entitlement_status, message = _subscription_access(subscription_fields)
+    return {
+        "linked": True,
+        "allowed": allowed,
+        "read_only": not allowed,
+        "organization_id": bound_org,
+        "status": entitlement_status,
+        "plan": _firestore_value(subscription_fields, "planName"),
+        "message": message if allowed else f"{message} Existing results are read-only.",
+    }
+
+
+def _register_capture(organization_id, activation_key):
+    if not _valid_workspace_id(organization_id):
+        raise ValueError("Workspace identifier is invalid.")
+    if not isinstance(activation_key, str) or not re.fullmatch(
+        r"DEMO-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}", activation_key
+    ):
+        raise ValueError("Enter an active DEMO key from this workspace.")
+
+    existing = STORE.capture_binding()
+    if existing.get("organization_id") not in (None, organization_id):
+        raise RuntimeError(
+            "The local capture is already linked to another workspace. Unlink it before changing organizations."
+        )
+
+    key_document = next(
+        (
+            document for document in _firestore_collection_documents("activation_keys")
+            if _firestore_value(document.get("fields", {}), "key") == activation_key
+        ),
+        None,
+    )
+    key_fields = (key_document or {}).get("fields", {})
+    key_document_id = key_document.get("name", "").rsplit("/", 1)[-1] if key_document else ""
+    subscription_id = _firestore_value(key_fields, "subscriptionId")
+    if (
+        not key_document
+        or _firestore_value(key_fields, "status") != "active"
+        or _firestore_value(key_fields, "orgId") != organization_id
+        or not subscription_id
+    ):
+        raise PermissionError("That demo key is invalid, revoked, or belongs to another workspace.")
+
+    organization = _firestore_get_document("organizations", organization_id)
+    if not organization:
+        raise PermissionError("The workspace is unavailable in the local emulator.")
+    organization_fields = organization.get("fields", {})
+    if _firestore_value(organization_fields, "monitoringSuspended", False) is True:
+        raise PermissionError("Monitoring is suspended by the local administrator.")
+    if not _firestore_value(organization_fields, "domain"):
+        raise PermissionError("Add a customer domain before linking the local capture.")
+    if _firestore_value(organization_fields, "domainStatus") != "verified_demo":
+        raise PermissionError("Complete the simulated domain verification before linking the local capture.")
+
+    subscription = _firestore_get_document("subscriptions", subscription_id)
+    subscription_fields = (subscription or {}).get("fields", {})
+    if not subscription or _firestore_value(subscription_fields, "orgId") != organization_id:
+        raise PermissionError("The demo key does not have a matching workspace subscription.")
+    allowed, _, message = _subscription_access(subscription_fields)
+    if not allowed:
+        raise PermissionError(message)
+
+    binding = {
+        "organization_id": organization_id,
+        "key_document_id": key_document_id,
+        "subscription_id": subscription_id,
+        "linked_at": _iso_now(),
+    }
+    STORE.set_capture_binding(binding)
+    STORE.record_customer_action("LOCAL_CAPTURE_LINKED", organization_id)
+    return _capture_access_state(organization_id)
+
+
+def _set_cached_capture_access(access):
+    with STATE.lock:
+        STATE.capture_access = dict(access)
+        STATE.bump()
+
+
+def load_customer_workspaces():
+    documents = _firestore_collection_documents("organizations")
+    subscription_documents = _firestore_collection_documents("subscriptions")
+    key_documents = _firestore_collection_documents("activation_keys")
+    binding = STORE.capture_binding()
+
+    subscriptions_by_org = {}
+    for document in subscription_documents:
+        fields = document.get("fields", {})
+        org_id = _firestore_value(fields, "orgId")
+        if org_id:
+            subscription = dict(fields)
+            subscription["_document_id"] = document.get("name", "").rsplit("/", 1)[-1]
+            subscriptions_by_org.setdefault(org_id, []).append(subscription)
+    keys_by_org = {}
+    for document in key_documents:
+        fields = document.get("fields", {})
+        org_id = _firestore_value(fields, "orgId")
+        if org_id:
+            keys_by_org.setdefault(org_id, []).append(fields)
+
+    records = []
+    for document in documents:
+        fields = document.get("fields", {})
+        organization_id = document.get("name", "").rsplit("/", 1)[-1]
+        if not organization_id:
+            continue
+        name_value = fields.get("name", {}).get("stringValue")
+        domain_value = fields.get("domain", {}).get("stringValue")
+        name = name_value if isinstance(name_value, str) and name_value else "Unnamed organization"
+        domain = domain_value if isinstance(domain_value, str) else ""
+        domain_status = _firestore_value(fields, "domainStatus")
+        if not domain:
+            domain_status = "No domain added"
+        elif domain_status == "verified_demo":
+            domain_status = "Verified (simulated)"
+        elif domain_status == "verified":
+            domain_status = "Verified"
+        else:
+            domain_status = "Pending verification"
+        org_subscriptions = subscriptions_by_org.get(organization_id, [])
+        org_subscriptions.sort(
+            key=lambda item: _firestore_value(item, "createdAt", ""),
+            reverse=True,
+        )
+        subscription = org_subscriptions[0] if org_subscriptions else {}
+        subscription_active, subscription_state, _ = _subscription_access(subscription)
+        active_key = any(
+            _firestore_value(key, "status") == "active"
+            and _firestore_value(key, "subscriptionId")
+            == subscription.get("_document_id")
+            for key in keys_by_org.get(organization_id, [])
+        )
+        suspended = _firestore_value(fields, "monitoringSuspended", False) is True
+        linked = binding.get("organization_id") == organization_id
+        if suspended:
+            monitoring = "Suspended"
+        elif linked and subscription_active and active_key:
+            monitoring = "Active"
+        elif not linked:
+            monitoring = "Not linked"
+        else:
+            monitoring = "Read-only"
+        subscription_status = _firestore_value(subscription, "status", "Not active")
+        if subscription and subscription_state == "expired":
+            subscription_status = "Expired"
+        elif (
+            subscription
+            and subscription_state == "inactive"
+            and subscription_status in ("Active", "Trialing", "Past due")
+        ):
+            subscription_status = "Inactive"
+        records.append({
+            "id": organization_id,
+            "organization": name,
+            "domain": domain,
+            "status": domain_status,
+            "plan": _firestore_value(subscription, "planName", "No plan"),
+            "subscription": subscription_status,
+            "subscription_state": subscription_state,
+            "key_status": "Active" if active_key else "No active key",
+            "capture_linked": linked,
+            "monitoring": monitoring,
+            "suspended": suspended,
+        })
+    return sorted(records, key=lambda record: record["organization"].casefold())
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def send(self, code, body, ctype):
+    def _is_local_admin_request(self):
+        try:
+            server_is_local = ipaddress.ip_address(self.server.server_address[0]).is_loopback
+            client_is_local = ipaddress.ip_address(self.client_address[0]).is_loopback
+        except ValueError:
+            return False
+        if not server_is_local or not client_is_local:
+            return False
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        parsed_origin = urlparse(origin)
+        try:
+            origin_port = parsed_origin.port
+        except ValueError:
+            return False
+        return (
+            parsed_origin.scheme == "http"
+            and parsed_origin.hostname in ("127.0.0.1", "localhost", "::1")
+            and parsed_origin.path in ("", "/")
+            and origin_port == self.server.server_address[1]
+        )
+
+    def _dns_test_request_is_local(self):
+        try:
+            server_is_local = ipaddress.ip_address(self.server.server_address[0]).is_loopback
+            client_is_local = ipaddress.ip_address(self.client_address[0]).is_loopback
+        except ValueError:
+            return False
+        origin = self.headers.get("Origin")
+        return server_is_local and client_is_local and (
+            not origin or _allowed_local_origin(origin)
+        )
+
+    def send(self, code, body, ctype, extra_headers=None):
         if isinstance(body, str):
             body = body.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in extra_headers or []:
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(body)
 
     def send_json(self, code, obj):
         body = json.dumps(_finite(obj), default=str, allow_nan=False).encode("utf-8")
-        self.send(code, body, "application/json; charset=utf-8")
+        origin = self.headers.get("Origin", "")
+        cors_headers = (
+            [
+                ("Access-Control-Allow-Origin", origin),
+                ("Vary", "Origin"),
+            ]
+            if _allowed_local_origin(origin)
+            else []
+        )
+        self.send(
+            code,
+            body,
+            "application/json; charset=utf-8",
+            extra_headers=cors_headers,
+        )
 
     def send_405(self, allow):
         self.send_response(405)
@@ -1171,6 +1786,42 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
+
+    def do_OPTIONS(self):
+        path = urlparse(self.path).path
+        cors_post_paths = {
+            "/api/dns-test/run",
+            "/api/capture/register",
+            "/api/capture/unlink",
+        }
+        requested_method = self.headers.get("Access-Control-Request-Method", "").upper()
+        requested_headers = {
+            header.strip().lower()
+            for header in self.headers.get("Access-Control-Request-Headers", "").split(",")
+            if header.strip()
+        }
+        origin = self.headers.get("Origin", "")
+        if (
+            path not in cors_post_paths
+            or not self._dns_test_request_is_local()
+            or not origin
+            or requested_method != "POST"
+            or not requested_headers.issubset({"content-type"})
+        ):
+            self.send_json(403, {"error": "This action is available only from the local demo website."})
+            return
+        self.send(
+            204,
+            b"",
+            "text/plain; charset=utf-8",
+            extra_headers=[
+                ("Access-Control-Allow-Origin", origin),
+                ("Access-Control-Allow-Methods", "POST, OPTIONS"),
+                ("Access-Control-Allow-Headers", "Content-Type"),
+                ("Access-Control-Max-Age", "600"),
+                ("Vary", "Origin"),
+            ],
+        )
 
     def proxy_training_api(self):
         if TRAINING_API_PORT is None:
@@ -1263,7 +1914,91 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/state":
+            try:
+                _set_cached_capture_access(_capture_access_state())
+            except (OSError, RuntimeError, ValueError) as exc:
+                binding = STORE.capture_binding()
+                _set_cached_capture_access({
+                    "linked": bool(binding.get("organization_id")),
+                    "allowed": False,
+                    "read_only": True,
+                    "organization_id": binding.get("organization_id"),
+                    "status": "unavailable",
+                    "message": f"Capture authorization could not be checked: {exc}",
+                })
             self.send_json(200, build_state())
+            return
+
+        if path == "/api/dns-test/events":
+            if not self._dns_test_request_is_local():
+                self.send_json(403, {"error": "DNS Test Lab is available only on this computer."})
+                return
+            organization_id = (query.get("org_id") or [None])[0]
+            if self.headers.get("Origin") and not organization_id:
+                self.send_json(400, {"error": "org_id is required for customer DNS test events."})
+                return
+            try:
+                limit = max(1, min(50, int((query.get("limit") or ["20"])[0])))
+            except ValueError:
+                self.send_json(400, {"error": "limit must be a number from 1 to 50."})
+                return
+            try:
+                records = current_store().dns_test_events(limit)
+            except (OSError, ValueError) as exc:
+                self.send_json(500, {"error": f"Unable to load DNS Test Lab events: {exc}"})
+                return
+            if organization_id:
+                try:
+                    access = _capture_access_state(organization_id)
+                except (OSError, RuntimeError, ValueError) as exc:
+                    self.send_json(503, {"error": f"Unable to verify capture access: {exc}"})
+                    return
+                _set_cached_capture_access(access)
+                if not access.get("linked"):
+                    self.send_json(403, {"error": access.get("message")})
+                    return
+                records = [
+                    record for record in records
+                    if record.get("organization_id") == organization_id
+                ]
+            self.send_json(200, {
+                "records": records,
+                "source": "synthetic-test-events",
+                "note": "These local test records are separate from live detections and are not scored by ML.",
+            })
+            return
+
+        if path == "/api/customer-workspaces":
+            if self.server.server_address[0] not in ("127.0.0.1", "localhost", "::1"):
+                self.send_json(403, {"detail": "Customer workspace summaries are local-only."})
+                return
+            try:
+                records = load_customer_workspaces()
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.send_json(503, {"detail": str(exc), "records": []})
+                return
+            self.send_json(200, {"records": records, "source": "local-emulator"})
+            return
+
+        if path == "/api/customer-state":
+            if not self._dns_test_request_is_local():
+                self.send_json(403, {"error": "Customer detection data is available only to the local demo website."})
+                return
+            organization_id = (query.get("org_id") or [""])[0]
+            if not organization_id:
+                self.send_json(400, {"error": "org_id is required."})
+                return
+            try:
+                access = _capture_access_state(organization_id)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.send_json(503, {"error": f"Unable to verify capture access: {exc}"})
+                return
+            _set_cached_capture_access(access)
+            self.send_json(200, {
+                "access": access,
+                "read_only": access.get("read_only", True),
+                "state": build_state() if access.get("linked") else None,
+            })
             return
 
         if path == "/api/customers":
@@ -1272,9 +2007,9 @@ class Handler(BaseHTTPRequestHandler):
             totals = state.get("totals", {})
             pipeline = state.get("pipeline", {})
             customers = [{
-                "id": "capstone-lab",
-                "name": "Capstone Lab",
-                "plan": "Enterprise",
+                "id": "local-demo",
+                "name": "Local DNS environment",
+                "plan": "Demo",
                 "status": health.get("band", "Unknown"),
                 "health_reasons": health.get("reasons", []),
                 "alerts": totals.get("alerts", 0),
@@ -1386,6 +2121,184 @@ class Handler(BaseHTTPRequestHandler):
             self.proxy_training_api()
             return
 
+        if path == "/api/dns-test/run":
+            if not self._dns_test_request_is_local():
+                self.send_json(403, {"error": "DNS Test Lab is available only from the local demo website."})
+                return
+            ok, body = _json_body(self)
+            if not ok:
+                self.send_json(400, body)
+                return
+            organization_id = body.get("org_id")
+            if not organization_id:
+                self.send_json(400, {"error": "org_id is required."})
+                return
+            try:
+                access = _capture_access_state(organization_id)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.send_json(503, {"error": f"Unable to verify capture access: {exc}"})
+                return
+            _set_cached_capture_access(access)
+            if not access.get("allowed"):
+                self.send_json(403, {"error": access.get("message"), "access": access})
+                return
+            try:
+                domain = normalize_dns_test_domain(body.get("domain"))
+                record_type = body.get("record_type")
+                if not isinstance(record_type, str):
+                    raise ValueError("Record type must be A or AAAA.")
+                record_type = record_type.upper()
+                if record_type not in DNS_TEST_RECORD_TYPES:
+                    raise ValueError("Record type must be A or AAAA.")
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+                return
+
+            lookup = perform_dns_test_lookup(domain, record_type)
+            event = {
+                "id": f"dns-test-{uuid.uuid4().hex[:12]}",
+                "organization_id": organization_id,
+                "timestamp": _iso_now(),
+                "domain": domain,
+                "record_type": record_type,
+                "status": lookup["status"],
+                "records": lookup["records"],
+                "latency_ms": lookup["latency_ms"],
+                "message": lookup["message"],
+                "source": "DNS Test Lab",
+                "label": "SYNTHETIC TEST — NOT SCORED BY ML",
+            }
+            try:
+                current_store().add_dns_test_event(event)
+            except (OSError, ValueError) as exc:
+                self.send_json(500, {"error": f"DNS lookup completed, but its test event could not be saved: {exc}"})
+                return
+            self.send_json(200, {
+                "lookup": lookup,
+                "event": event,
+                "disclaimer": "The event is synthetic dashboard test data, separate from real DNS detections.",
+            })
+            return
+
+        if path == "/api/capture/register":
+            if not self._dns_test_request_is_local():
+                self.send_json(403, {"error": "Capture registration is available only from the local demo website."})
+                return
+            ok, body = _json_body(self)
+            if not ok:
+                self.send_json(400, body)
+                return
+            try:
+                access = _register_capture(body.get("org_id"), body.get("key"))
+            except ValueError as exc:
+                self.send_json(400, {"error": str(exc)})
+                return
+            except PermissionError as exc:
+                self.send_json(403, {"error": str(exc)})
+                return
+            except RuntimeError as exc:
+                self.send_json(409, {"error": str(exc)})
+                return
+            except (OSError, HTTPError) as exc:
+                self.send_json(503, {"error": f"Local capture registration failed: {exc}"})
+                return
+            CAPTURE_STOP_REQUEST.clear()
+            _set_cached_capture_access(access)
+            if access.get("allowed"):
+                RUN_REQUESTS.set()
+            self.send_json(200, {"ok": True, "access": access})
+            return
+
+        if path == "/api/capture/unlink":
+            if not self._dns_test_request_is_local():
+                self.send_json(403, {"error": "Capture unlinking is available only from the local demo website."})
+                return
+            ok, body = _json_body(self)
+            if not ok:
+                self.send_json(400, body)
+                return
+            organization_id = body.get("org_id")
+            if not _valid_workspace_id(organization_id):
+                self.send_json(400, {"error": "Workspace identifier is invalid."})
+                return
+            binding = STORE.capture_binding()
+            if binding.get("organization_id") != organization_id:
+                self.send_json(409, {"error": "This workspace does not own the current local capture link."})
+                return
+            STORE.set_capture_binding({})
+            STORE.record_customer_action("LOCAL_CAPTURE_UNLINKED", organization_id)
+            CAPTURE_STOP_REQUEST.set()
+            access = {
+                "linked": False,
+                "allowed": False,
+                "read_only": True,
+                "organization_id": None,
+                "status": "unlinked",
+                "message": "The local capture was unlinked. Existing detection results remain on this computer.",
+            }
+            _set_cached_capture_access(access)
+            self.send_json(200, {"ok": True, "access": access})
+            return
+
+        suspension_match = re.fullmatch(
+            r"/api/customer-workspaces/([^/]+)/suspension", path
+        )
+        if suspension_match:
+            if not self._is_local_admin_request():
+                self.send_json(403, {"error": "Monitoring controls are restricted to the local admin dashboard."})
+                return
+            organization_id = suspension_match.group(1)
+            ok, body = _json_body(self)
+            if not ok:
+                self.send_json(400, body)
+                return
+            suspended = body.get("suspended")
+            if not isinstance(suspended, bool):
+                self.send_json(400, {"error": "suspended must be true or false."})
+                return
+            try:
+                organization = _firestore_get_document("organizations", organization_id)
+                if not organization:
+                    self.send_json(404, {"error": "Customer workspace not found."})
+                    return
+                _firestore_patch_document(
+                    "organizations",
+                    organization_id,
+                    {
+                        "monitoringSuspended": {"booleanValue": suspended},
+                        "monitoringUpdatedAt": {"timestampValue": _iso_now()},
+                        "monitoringUpdatedBy": {"stringValue": "local-admin"},
+                    },
+                )
+                STORE.record_customer_action(
+                    "CUSTOMER_MONITORING_SUSPENDED" if suspended else "CUSTOMER_MONITORING_RESUMED",
+                    organization_id,
+                )
+                binding = STORE.capture_binding()
+                if binding.get("organization_id") == organization_id:
+                    if suspended:
+                        CAPTURE_STOP_REQUEST.set()
+                    else:
+                        CAPTURE_STOP_REQUEST.clear()
+                    access = _capture_access_state(organization_id)
+                    _set_cached_capture_access(access)
+                    if not suspended and access.get("allowed"):
+                        RUN_REQUESTS.set()
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.send_json(503, {"error": f"Unable to update monitoring status: {exc}"})
+                return
+            self.send_json(200, {
+                "ok": True,
+                "organization_id": organization_id,
+                "suspended": suspended,
+                "message": (
+                    "Ingestion is suspended; an in-progress pipeline step may finish. Existing results remain read-only."
+                    if suspended
+                    else "Monitoring resumed. New log changes can be processed."
+                ),
+            })
+            return
+
         if path == "/api/mode":
             ok, body = _json_body(self)
             if not ok:
@@ -1404,6 +2317,15 @@ class Handler(BaseHTTPRequestHandler):
                 if STATE.mode != "live":
                     self.send_json(409, {"error": "Run now is unavailable in demo mode."})
                     return
+            try:
+                access = _capture_access_state()
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.send_json(503, {"error": f"Unable to verify capture access: {exc}"})
+                return
+            _set_cached_capture_access(access)
+            if not access.get("allowed"):
+                self.send_json(403, {"error": access.get("message"), "access": access})
+                return
             RUN_REQUESTS.set()
             self.send_json(200, {"ok": True})
             return
@@ -1613,6 +2535,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 RUN_REQUESTS = threading.Event()
+CAPTURE_STOP_REQUEST = threading.Event()
 
 
 def start_training_api():

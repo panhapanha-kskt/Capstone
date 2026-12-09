@@ -40,6 +40,7 @@ curl -s -X POST http://127.0.0.1:9000/api/alerts/$FP/acknowledge \
 | `GET /api/alerts?assigned_to=<id>&sort=severity\|age&include_suppressed=0` | Filtered queue (all parameters optional). |
 | `GET /api/alerts/{fp}/related?window=900` | Alerts sharing the client IP or registered domain within ±window seconds. |
 | `GET /api/metrics?hours=24` | MTTD (alert − DNS query time), MTTA, MTTR (n / mean / median / p90 seconds), ack-SLA breaches (High 15 min, Medium 60 min, Low 4 h), open by severity, verdicts, false-positive rate, per-analyst workload, ATT&CK tactic × technique counts. |
+| `GET /api/geo` | Alert source IPs from the feed, grouped by client IP (`alerts`, `new`, `max_severity`, `last_seen`) with an offline location (`geo.kind`: `site` from `config/geo_sites.json`, `public` from the local DB-IP City Lite file, `synthetic` for RFC 5737 demo IPs, or `internal` / `reserved` / `unknown`). Also returns `sites`, `database` (`available`, `built`) and the DB-IP `attribution`. Nothing is looked up online and domains are never resolved. |
 | `GET /api/reports/handover?hours=8&format=json\|md` | Shift handover: escalated and unassigned-High open alerts, open incidents, analyst activity, metrics. |
 | `GET /api/suppressions` · `POST /api/suppressions` `{field: domain\|client_ip\|rule, value, reason, until?}` · `POST /api/suppressions/{id}/delete` | Known-false-positive suppressions. UI only: feed items get `"suppressed": "<id>"`; detection and export are unchanged. `reason` is required; `until` must be in the future or null. |
 
@@ -80,10 +81,36 @@ Closed (no open member) > least-advanced open status.
 | `POST .../checklist` `{actor, item_id, checked, note?}` | Tick a checklist item. `m_host_review` and `m_owner` are required before close/escalate. |
 | `POST .../close` `{actor, classification, comment}` | Comment ≥ 10 chars. 200 closed, or **202** with a close request when Tier 1 closes a High/Critical case as a false positive. |
 | `POST .../escalate` `{actor, summary, evidence, checks_done, hypothesis, recommended_action}` | All fields required; members become Escalated; case returns to the queue for Tier 2. |
+| `POST .../reopen` `{actor, comment?}` | Undo an auto-triage close (Tier 1+). Only alerts auto-triage closed are reopened; the case is marked overridden and is never auto-closed again. 409 when nothing in the case was auto-closed. |
 | `GET /api/triage/requests?status=pending` · `POST /api/triage/requests/{id}/approve\|reject` `{actor, note?}` | Four-eyes approvals. |
 | `GET /api/triage/me?actor=&hours=8` | Personal shift stats: claimed, closed, close requests, escalated, approved/rejected, median MTTA, open owned. |
 | `GET /api/triage/handover?hours=8` · `POST /api/triage/handover/ack` `{actor, note?}` | Handover report with open cases (status, owner, next step), pending approvals and the last acknowledgement. |
 | `GET /api/enrich/domain/{d}` · `GET /api/enrich/ip/{ip}` | Offline: internal zone, apex, Tranco rank (if `dashboard/data/tranco.csv` exists), IP flags. Online (VirusTotal / AbuseIPDB) only when enabled; internal names and non-public IPs are never sent. |
+
+### Auto-triage (rule-based, `dashboard/autotriage.py`)
+
+Runs after every pipeline run (and every demo refresh) on the host + domain cases. No LLM and no network calls.
+
+- **Auto-close** only when all of these hold: the checks show benign indicators and no tunnel indicator, priority is
+  not High/Critical, the combined ML score is below `max_ml`, the domain is in the Tranco list or an internal zone,
+  the source is not a shared IP, and no analyst has touched the case. Member alerts become `Closed` with
+  `closed_by = auto-triage`, an `auto_closed` marker and **no verdict**, so they never reach `/api/feedback/export`
+  or the learner's verdict trigger.
+- **Escalation recommended** when the checks suggest escalation. Nothing is escalated; the case is listed first within
+  its priority and the escalation dialog is pre-filled with a draft.
+- Everything else is left untouched.
+
+Fields: queue rows and `case` carry `auto_closed`, `auto_closed_members` and `auto` (`action`, `rule`, `reason`, `at`,
+`overridden_by`). The case view adds `auto_triage` with `steps` (the investigation trail: `n`, `step`, `query`,
+`result`) and, for a recommendation, `draft`. Queue `counts` add `auto_closed` and `routed`; `status=auto_closed` and
+`status=routed` filter the queue. Audit actions: `AUTO_TRIAGE_CLOSE`, `AUTO_TRIAGE_ROUTE`, `AUTO_TRIAGE_REOPENED`.
+
+`GET /api/metrics` adds `auto_triage`: `funnel` (`alerts_ingested`, `cases`, `auto_closed_cases`,
+`auto_closed_alerts`, `routed_cases`, `needs_review_cases`), `alert_to_incident_ratio`, and `analyst_hours_saved`
+(an estimate: auto-closed cases × `minutes_saved_per_case`). Auto-closed alerts are left out of MTTR.
+
+Policy lives under the `triage` record of the dashboard config as `auto`:
+`{enabled: true, max_ml: 0.5, minutes_saved_per_case: 10, max_cases_per_pass: 500}`.
 
 SLA clocks start at the case's stored `first_seen_at`: ack (`ACK_SLA_SECONDS`, stops at claim) and triage
 (Critical 15 min, High 1 h, Medium 4 h, Low 8 h; stops at close, escalate or close request).

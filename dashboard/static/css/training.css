@@ -151,7 +151,7 @@ body.soc-training[data-mode=capstone] .demo, body.soc-training[data-mode=demo] .
 .soc-training .main .running { color: var(--cyan); }
 .soc-training .main :is(.done-t, .prod, .up) { color: var(--trn-ok); }
 .soc-training .main :is(.failed, .cancelled, .down, .err) { color: var(--trn-bad); }
-.soc-training .main :is(.cand, .muted) { color: var(--muted); }
+.soc-training .main :is(.cand, .muted, .queued) { color: var(--muted); }
 .soc-training .main .warn { color: var(--trn-warn); }
 
 /* notices */

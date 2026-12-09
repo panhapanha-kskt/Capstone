@@ -1,0 +1,50 @@
+/* Shared, decorative viewport atmosphere for the SOC pages that opt in. */
+body.soc-ambient-page {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 95% 80% at 50% 42%, transparent 38%, #030a1499 100%),
+    radial-gradient(ellipse 75% 65% at 78% 5%, #102b3a 0%, transparent 74%),
+    linear-gradient(145deg, #081320 0%, #0d1b2a 56%, #0a202c 100%);
+}
+
+.soc-ambient-page .soc-ambient-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.soc-ambient-page .soc-ambient-background canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.soc-ambient-page > :is(#app-chrome, .topbar, .wrap) {
+  position: relative;
+  z-index: 1;
+}
+
+.soc-ambient-page.soc-shell > .topbar { z-index: 5; }
+.soc-ambient-page.soc-shell .topbar {
+  background: linear-gradient(100deg, #101d2df0, #101e2ee8);
+}
+.soc-ambient-page.soc-shell .sidebar { background: #0e1b2bf0; }
+
+/* Keep information surfaces nearly solid; only the page gutters carry full detail. */
+.soc-ambient-page.soc-overview .panel,
+.soc-ambient-page.soc-overview .soc-spotlight-card,
+.soc-ambient-page.soc-alerts .widget,
+.soc-ambient-page.soc-training .main .panel {
+  background: linear-gradient(155deg, #18293af2, #132233f2);
+}
+.soc-ambient-page.soc-overview .soc-data-bar,
+.soc-ambient-page.soc-workbench .wb-data-bar,
+.soc-ambient-page.soc-devices .panel {
+  background: #132637f2;
+}
+.soc-ambient-page.soc-training .trn-gate {
+  background: linear-gradient(#081320d9, #0d1b2ad9);
+}

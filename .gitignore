@@ -81,3 +81,18 @@ models/PROMOTED.json
 data/external/tu2023/
 data/external/dmachard/
 data/external/graphtunnel/
+
+# Offline IP geolocation database (DB-IP City Lite, ~120 MB); fetch with scripts/update_geoip.py
+data/geo/*.mmdb
+data/geo/*.part
+
+# Generated pipeline outputs (too large for GitHub; rebuild with scripts/run_pipeline.sh)
+data/processed/merged_features_all.json
+data/processed/merged_features_labeled.json
+data/processed/pcap_feat_*.json
+!data/processed/pcap_feat_dnsexfiltrator_txt_up_*.json
+
+# Build artifacts / duplicates
+dashboard/go-gateway/soc-gateway
+attacks.tgz
+Dataset/tranco_8PN5V-1m.csv/

@@ -1,74 +1,144 @@
 {
   "trained_files": [
     {
-      "path": "data/processed/labeled_tunnels.json",
-      "checksum": "831aab545e62e15409183159e3842fd21a648868ed013a4f34fb3488ad3868d5",
-      "type": "json",
-      "records": 10000,
-      "trained_at": "2026-11-14T12:42:42Z"
+      "path": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00000_20230805150331.pcap",
+      "checksum": "3a383980f3b83e0c9832ddb45b90ed3664867fd12df701df0375fdae08c9cef4",
+      "type": "pcap",
+      "records": "15000",
+      "trained_at": "2026-12-07T08:57:10Z"
     },
     {
-      "path": "data/processed/labeled_benign.json",
-      "checksum": "d3ebd6cfe9d534949a518cccb7311fcf2eb03b880fd8510e686d3e8aa931d9b4",
-      "type": "json",
-      "records": 8353,
-      "trained_at": "2026-11-14T12:42:42Z"
+      "path": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00001_20230805152732.pcap",
+      "checksum": "9e2d387cce2ae60d4201b7dedbd1700b68bcb7d0b7901a751fb51ecb4b898ba3",
+      "type": "pcap",
+      "records": "15000",
+      "trained_at": "2026-12-07T08:57:26Z"
     },
     {
-      "path": "data/external/cic/cic_benign_train.json",
-      "checksum": "ef6a7c80b87a701e9df79069eb138bd466b304dd8d20059808b4b887de931e09",
+      "path": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00002_20230805155315.pcap",
+      "checksum": "026319857a75d817e23223d27252b0397a360e5ee25b8e0f5da38bf8c8ae90bc",
+      "type": "pcap",
+      "records": "15000",
+      "trained_at": "2026-12-07T08:57:42Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00003_20230805162300.pcap",
+      "checksum": "988bb15ec3d08a0764e1d34a54131a2d3a4d3abb0a5da3d0dbfcd127cf7bc49b",
+      "type": "pcap",
+      "records": "15000",
+      "trained_at": "2026-12-07T08:57:56Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/cic/cic_benign_train.json",
+      "checksum": "535c659ac728ce7e883018c8a4010b1dc506005737f7d25603286d2c04591568",
       "type": "json",
       "records": 41275,
-      "trained_at": "2026-11-14T12:42:42Z"
+      "trained_at": "2026-12-07T08:58:55Z"
     },
     {
-      "path": "data/external/tu2023/tunnels_cobaltstrike.json",
-      "checksum": "324c3a85243abf2e1d44bf5f53102123d5caaac0ef0ba695bd5147a05887871d",
-      "type": "json",
-      "records": 15000,
-      "trained_at": "2026-11-14T12:42:42Z"
-    },
-    {
-      "path": "data/external/tu2023/tunnels_det.json",
-      "checksum": "f526852544456fb52c0d457343326acab2dc02b2c83d9e5a912bdc294d2292f7",
-      "type": "json",
-      "records": 15000,
-      "trained_at": "2026-11-14T12:42:42Z"
-    },
-    {
-      "path": "data/external/tu2023/tunnels_dnscat2.json",
-      "checksum": "28db4418f02af0dcea9521d4bc838f7ce342aa5c42343eb14adaa766434230d3",
-      "type": "json",
-      "records": 15000,
-      "trained_at": "2026-11-14T12:42:42Z"
-    },
-    {
-      "path": "data/external/tu2023/tunnels_dns_shell.json",
-      "checksum": "7f31de9b028c1ce13b6f3bb4fb0999e479ea6d6fed916e35f67988df242af9c7",
-      "type": "json",
-      "records": 15000,
-      "trained_at": "2026-11-14T12:42:42Z"
-    },
-    {
-      "path": "data/external/tu2023/tunnels_iodine.json",
-      "checksum": "e67f9872ce7fb622f8992bd7a8f0b66826ca970a7af75d1a76a1c08c2d8e7f47",
-      "type": "json",
-      "records": 15000,
-      "trained_at": "2026-11-14T12:42:42Z"
-    },
-    {
-      "path": "data/external/tu2023/tunnels_ozymandns.json",
-      "checksum": "bf2e1a042e4c37ce9487373ed9a9cf2c32cf659e7528131430b7375462cf9eef",
-      "type": "json",
-      "records": 15000,
-      "trained_at": "2026-11-14T12:42:42Z"
-    },
-    {
-      "path": "data/external/tu2023/benign_alexa.json",
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/benign_alexa.json",
       "checksum": "ddacdc936a986498f2ce3318e4937a279ce314655bdc7bc4d98752e2ca642414",
       "type": "json",
       "records": 68710,
-      "trained_at": "2026-11-14T12:42:42Z"
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_cobaltstrike.json",
+      "checksum": "324c3a85243abf2e1d44bf5f53102123d5caaac0ef0ba695bd5147a05887871d",
+      "type": "json",
+      "records": 15000,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_det.json",
+      "checksum": "f526852544456fb52c0d457343326acab2dc02b2c83d9e5a912bdc294d2292f7",
+      "type": "json",
+      "records": 15000,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_dns_shell.json",
+      "checksum": "7f31de9b028c1ce13b6f3bb4fb0999e479ea6d6fed916e35f67988df242af9c7",
+      "type": "json",
+      "records": 15000,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_dnscat2.json",
+      "checksum": "28db4418f02af0dcea9521d4bc838f7ce342aa5c42343eb14adaa766434230d3",
+      "type": "json",
+      "records": 15000,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_iodine.json",
+      "checksum": "e67f9872ce7fb622f8992bd7a8f0b66826ca970a7af75d1a76a1c08c2d8e7f47",
+      "type": "json",
+      "records": 15000,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_ozymandns.json",
+      "checksum": "bf2e1a042e4c37ce9487373ed9a9cf2c32cf659e7528131430b7375462cf9eef",
+      "type": "json",
+      "records": 15000,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/labeled_benign.json",
+      "checksum": "e6313bd0c5155080595af6e0fa2d16881bb1d9d1006e1600ddb66fae75225aad",
+      "type": "json",
+      "records": 8353,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/labeled_tunnels.json",
+      "checksum": "423531d278ee0713e7d2faaada7c87ef4399cc9666addc9e5dea3f326f9de86c",
+      "type": "json",
+      "records": 10000,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_dnsexfiltrator_modified_txt_up_1796623927.json",
+      "checksum": "53d8e2863cbdc820b509f85fb4dd4b2b7be8fff56f60aed370f8c9f576eb1d95",
+      "type": "json",
+      "records": 74983,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_dnspot_1796624018.json",
+      "checksum": "3a87bc8ddc3ba39da422bc5a56fbd56a3810ef41561f6ce49d67c9be60c8df29",
+      "type": "json",
+      "records": 26687,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00000_20230805150331_1796633813.json",
+      "checksum": "6122211c6f4e911941de1a971e7028a6484fe47d8c029c239e6e5b09240098b3",
+      "type": "json",
+      "records": 15000,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00001_20230805152732_1796633830.json",
+      "checksum": "4f88955cdb8f259049c16c5071dc409b217d12129a27802425f0f2accdd93fcf",
+      "type": "json",
+      "records": 15000,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00002_20230805155315_1796633846.json",
+      "checksum": "4ec462cc1e6307fb65f557b8c82368bfe1b6eda648324d73b9d56a3dd439124a",
+      "type": "json",
+      "records": 15000,
+      "trained_at": "2026-12-07T08:58:55Z"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00003_20230805162300_1796633862.json",
+      "checksum": "4a9599325ebc4c749adc8c4c9bec94c3189f374f500dba714881cb775d9bb07a",
+      "type": "json",
+      "records": 15000,
+      "trained_at": "2026-12-07T08:58:55Z"
     }
   ]
 }

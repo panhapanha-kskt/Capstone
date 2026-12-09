@@ -1,0 +1,13 @@
+{
+  "_comment": "Internal networks -> physical site, for the SOC overview map. Private IPs are never looked up in a geolocation database; they are placed at the site whose CIDR matches (longest prefix wins). Edit freely.",
+  "sites": [
+    {
+      "name": "HQ Lab",
+      "city": "Phnom Penh",
+      "country": "Cambodia",
+      "lat": 11.5564,
+      "lon": 104.9282,
+      "cidrs": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]
+    }
+  ]
+}

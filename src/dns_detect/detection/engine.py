@@ -39,6 +39,9 @@ import requests
 from tqdm import tqdm
 import pytz
 from dateutil.parser import parse
+from dns_detect.detection.severity import (
+    classify_alert, final_counts, overflow_severity, with_reputation,
+)
 
 
 # ============================================
@@ -55,13 +58,46 @@ def _row_id(row):
     except (TypeError, ValueError):
         return None
 
+
+def _num(v):
+    """Finite float or None (NaN/None/garbage -> None, so the UI shows N/A, not 0)."""
+    try:
+        f = float(v)
+        return f if f == f and f not in (float('inf'), float('-inf')) else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _row_context(row):
+    """Per-query context every per-row alert carries in `details`: the DNS
+    record type and the ML scores the bridge computed for that query. The
+    dashboard Event explorer reads these keys (query_type, ml_combined_score)
+    from `details`; without them the columns render N/A."""
+    qt = row.get('query_type')
+    return {
+        'query_type':        str(qt) if qt is not None and qt == qt and qt != '' else None,
+        'ml_score_A':        _num(row.get('ml_score_A')),
+        'ml_score_B':        _num(row.get('ml_score_B')),
+        'ml_combined_score': _num(row.get('ml_combined_score')),
+        'ml_threat_score':   _num(row.get('ml_threat_score')),
+        'ml_confidence':     (str(row['ml_confidence']) if row.get('ml_confidence') is not None
+                              and row.get('ml_confidence') == row.get('ml_confidence') else None),
+    }
+
 # ── Alert caps (audit C1) ─────────────────────────────────────────────
 # Each rule keeps at most N alerts so the dashboard stays usable. Rows used to
 # be taken oldest-first and the rest dropped silently, so a real attack late
 # in the day could produce no alert once a noisy morning filled the cap.
 # Now rows are ranked strongest-score first, newest first on ties, and every
 # dropped row is counted in one "N more" summary alert.
-ALERT_CAPS = {'rule3': 100, 'rule4': 50, 'rule5': 200, 'rule6': 200}
+ALERT_CAPS = {'rule3': 100, 'rule4': 50, 'rule5': 200, 'rule6': 200, 'zscore': 300}
+
+ZSCORE_RULE = {
+    'name':       'Z-score Statistical Detection',
+    'source':     'NetSleuthXplorer + Microsoft Sentinel',
+    'tactics':    ['CommandAndControl', 'Exfiltration'],
+    'techniques': ['T1071.004', 'T1568'],
+}
 
 
 def _prioritise(df, score_cols, cap):
@@ -282,6 +318,10 @@ class ZScoreDetector:
             for _, row in anomaly_df.iterrows():
                 ip       = row.get('client_ip', 'unknown')
                 baseline = self.baseline_stats.get(ip, {}).get(feature, {})
+                z        = _num(row.get(zscore_col))
+                value    = _num(row.get(feature))
+                reason   = (f"Statistical anomaly: {feature} Z-score = {z if z is not None else 0:.2f} "
+                            f"(value: {row.get(feature)}, baseline mean: {baseline.get('mean', 0):.2f})")
                 alert    = {
                     'alert_id':      str(uuid.uuid4()),
                     'rule_name':     f'Z-score Statistical Detection - {feature}',
@@ -297,13 +337,31 @@ class ZScoreDetector:
                     'threshold':     self.zscore_threshold,
                     'baseline_mean': baseline.get('mean', 0),
                     'baseline_std':  baseline.get('std', 1),
-                    'severity':      'High' if abs(row[zscore_col]) > 3 else 'Medium',
-                    'mitre_tactics':    ['Discovery', 'CommandAndControl'],
-                    'mitre_techniques': ['T1046', 'T1568'],
+                    'severity':      classify_alert('zscore', {'zscore': row[zscore_col]}),
+                    # Anomalous length/entropy of a DNS name = DNS used as a
+                    # covert channel (T1071.004) or algorithmic names (T1568).
+                    # T1046 (port/service scanning) never fit this signal.
+                    'mitre_tactics':    list(ZSCORE_RULE['tactics']),
+                    'mitre_techniques': list(ZSCORE_RULE['techniques']),
                     'description':   (f"Statistical anomaly: {feature} Z-score = "
                                       f"{row[zscore_col]:.2f} (value: {row[feature]}, "
                                       f"baseline mean: {baseline.get('mean', 0):.2f})"),
                     'source_file':   source_file,
+                    # Same shape as every other rule: the dashboard reads
+                    # evidence from `details`. Top-level keys above are kept
+                    # for backward compatibility with older consumers.
+                    'details': {
+                        **_row_context(row),
+                        'row_id':        _row_id(row),
+                        'query_time':    str(row.get('timestamp', '')),
+                        'feature':       feature,
+                        'value':         value,
+                        'zscore':        z,
+                        'threshold':     self.zscore_threshold,
+                        'baseline_mean': _num(baseline.get('mean')),
+                        'baseline_std':  _num(baseline.get('std')),
+                        'reasons':       [reason],
+                    },
                 }
                 alerts.append(alert)
         return alerts
@@ -500,9 +558,10 @@ class RuleBasedDNSDetector:
             if ip in reputation_results:
                 alert['enriched_reputation'] = reputation_results[ip]
                 rep = reputation_results[ip].lower()
-                if any(bad in rep for bad in ['malicious', 'bad', 'suspicious']):
+                if rep.startswith('malicious'):
                     alert['threat_score'] = alert.get('threat_score', 0) + 50
-                    alert['severity']     = 'High'
+                    alert['severity'] = with_reputation(alert['severity'], rep)
+                    alert['investigation_priority'] = 'High'
         return alerts
 
     # ── ORIGINAL RULE 1 (UNCHANGED) ───────────────────────────────────
@@ -523,6 +582,7 @@ class RuleBasedDNSDetector:
         nxdomain_df['time_window'] = nxdomain_df['timestamp'].dt.floor('15min')
         grouped = nxdomain_df.groupby(['client_ip', 'time_window']).agg(
             nxdomain_count=('domain', 'count'),
+            unique_domains=('domain', 'nunique'),
             sample_domains=('domain', lambda x: list(x)[:20])
         ).reset_index()
 
@@ -532,7 +592,9 @@ class RuleBasedDNSDetector:
 
         alerts = []
         for _, row in alerts_df.iterrows():
-            severity = 'High' if row['nxdomain_count'] > threshold * 2 else 'Medium'
+            severity = classify_alert('nxdomain', {
+                'nxdomain_count': row['nxdomain_count'],
+                'unique_domains': row['unique_domains'], 'threshold': threshold})
             alert = self.create_alert(
                 rule_name   = self.nxdomain_rule['name'],
                 rule_source = self.nxdomain_rule['source'],
@@ -541,6 +603,7 @@ class RuleBasedDNSDetector:
                 domain      = 'N/A',
                 details     = {
                     'nxdomain_count': int(row['nxdomain_count']),
+                    'unique_domains': int(row['unique_domains']),
                     'threshold':      threshold,
                     'time_window':    row['time_window'].isoformat(),
                     'sample_domains': row['sample_domains'][:10],
@@ -582,9 +645,7 @@ class RuleBasedDNSDetector:
                 (error_df['time_window'] == row['time_window'])
             ]['client_ip'].unique()[:10]
 
-            if   row['unique_clients'] >= 10: severity = 'High'
-            elif row['unique_clients'] >= 5:  severity = 'Medium'
-            else:                              severity = 'Low'
+            severity = classify_alert('multi_client', {'unique_clients': row['unique_clients']})
 
             alert = self.create_alert(
                 rule_name   = self.multi_client_rule['name'],
@@ -628,6 +689,18 @@ class RuleBasedDNSDetector:
         if len(tunneling_df) == 0:
             return []
 
+        # Repeated distinct names to one parent are a separate behavioral
+        # signal from the length/entropy test on a single query.
+        fallback_parent = tunneling_df['domain'].astype(str).map(
+            lambda name: '.'.join(name.split('.')[-2:]))
+        parent = tunneling_df.get('main_domain', fallback_parent)
+        tunneling_df['_parent'] = parent.fillna(fallback_parent)
+        tunneling_df['_window'] = pd.to_datetime(
+            tunneling_df['timestamp'], errors='coerce').dt.floor('15min')
+        tunneling_df['campaign_unique_names'] = (
+            tunneling_df.groupby(['client_ip', '_parent', '_window'])['domain']
+            .transform('nunique').fillna(0).astype(int))
+
         tunneling_df, dropped = _prioritise(
             tunneling_df, ['ml_threat_score', 'entropy', 'query_length'], ALERT_CAPS['rule3'])
         alerts = []
@@ -641,14 +714,16 @@ class RuleBasedDNSDetector:
             alert = self.create_alert(
                 rule_name   = self.tunneling_rule['name'],
                 rule_source = self.tunneling_rule['source'],
-                severity    = 'High',
+                severity    = classify_alert('tunneling', row),
                 client_ip   = row.get('client_ip', 'unknown'),
                 domain      = row.get('domain', 'unknown'),
                 details     = {
+                    **_row_context(row),
                     'row_id':            _row_id(row),      # links a verdict back to its query (Task 12)
                     'query_time':        str(row.get('timestamp', '')),
                     'query_length':      int(row.get('query_length', 0)),
                     'entropy':           float(row.get('entropy', 0)),
+                    'campaign_unique_names': int(row.get('campaign_unique_names', 0)),
                     'length_threshold':  length_threshold,
                     'entropy_threshold': entropy_threshold,
                     'reasons':           reasons,
@@ -662,7 +737,7 @@ class RuleBasedDNSDetector:
                 techniques  = self.tunneling_rule['techniques'],
             )
             alerts.append(alert)
-        extra = self._overflow_alert(self.tunneling_rule, dropped, ALERT_CAPS['rule3'])
+        extra = self._overflow_alert(self.tunneling_rule, dropped, ALERT_CAPS['rule3'], 'tunneling')
         if extra: alerts.append(extra)
 
         print(f"   🚨 Alerts generated: {len(alerts)}")
@@ -695,7 +770,7 @@ class RuleBasedDNSDetector:
             alert = self.create_alert(
                 rule_name   = self.subdomain_rule['name'],
                 rule_source = self.subdomain_rule['source'],
-                severity    = 'Medium',
+                severity    = classify_alert('deep_subdomain', row),
                 client_ip   = 'multiple',
                 domain      = row['domain'],
                 details     = {
@@ -709,7 +784,7 @@ class RuleBasedDNSDetector:
                 techniques  = self.subdomain_rule['techniques'],
             )
             alerts.append(alert)
-        extra = self._overflow_alert(self.subdomain_rule, dropped, ALERT_CAPS['rule4'])
+        extra = self._overflow_alert(self.subdomain_rule, dropped, ALERT_CAPS['rule4'], 'deep_subdomain')
         if extra: alerts.append(extra)
 
         print(f"   🚨 Alerts generated: {len(alerts)}")
@@ -740,7 +815,7 @@ class RuleBasedDNSDetector:
         alerts = []
         for _, row in ml_df.iterrows():
             confidence = str(row.get('ml_confidence', 'UNKNOWN'))
-            severity   = 'High' if confidence == 'HIGH' else 'Medium'
+            severity   = classify_alert('ml_label', row)
 
             alert = self.create_alert(
                 rule_name   = self.ml_label_rule['name'],
@@ -749,6 +824,7 @@ class RuleBasedDNSDetector:
                 client_ip   = row.get('client_ip', 'unknown'),
                 domain      = row.get('domain', 'unknown'),
                 details     = {
+                    **_row_context(row),
                     'row_id':              _row_id(row),
                     'query_time':          str(row.get('timestamp', '')),
                     'ml_score_A':          float(row.get('ml_score_A', 0)),
@@ -768,7 +844,7 @@ class RuleBasedDNSDetector:
                 techniques  = self.ml_label_rule['techniques'],
             )
             alerts.append(alert)
-        extra = self._overflow_alert(self.ml_label_rule, dropped, ALERT_CAPS['rule5'])
+        extra = self._overflow_alert(self.ml_label_rule, dropped, ALERT_CAPS['rule5'], 'ml_label')
         if extra: alerts.append(extra)
 
         print(f"   🚨 Alerts generated: {len(alerts)}")
@@ -810,7 +886,7 @@ class RuleBasedDNSDetector:
         alerts = []
         for _, row in high_df.iterrows():
             score    = float(row['ml_threat_score'])
-            severity = 'High' if score >= 0.85 else 'Medium'
+            severity = classify_alert('ml_score', row)
 
             alert = self.create_alert(
                 rule_name   = self.ml_score_rule['name'],
@@ -819,6 +895,7 @@ class RuleBasedDNSDetector:
                 client_ip   = row.get('client_ip', 'unknown'),
                 domain      = row.get('domain', 'unknown'),
                 details     = {
+                    **_row_context(row),
                     'row_id':            _row_id(row),
                     'query_time':        str(row.get('timestamp', '')),
                     'ml_threat_score':   score,
@@ -834,13 +911,33 @@ class RuleBasedDNSDetector:
                 techniques  = self.ml_score_rule['techniques'],
             )
             alerts.append(alert)
-        extra = self._overflow_alert(self.ml_score_rule, dropped, ALERT_CAPS['rule6'])
+        extra = self._overflow_alert(self.ml_score_rule, dropped, ALERT_CAPS['rule6'], 'ml_score')
         if extra: alerts.append(extra)
 
         print(f"   🚨 Alerts generated: {len(alerts)}")
         return alerts
 
-    def _overflow_alert(self, rule, dropped, cap, severity_col=None):
+    def _cap_zscore(self, alerts):
+        """Keep the strongest Z-score alerts (|z| desc, newest first on ties)
+        and fold the rest into one overflow summary, like every other rule.
+        Uncapped, one attack burst produced thousands of Medium alerts that
+        buried the ML detections in the feed."""
+        cap = ALERT_CAPS['zscore']
+        if len(alerts) <= cap:
+            return alerts
+        def key(a):
+            z = _num((a.get('details') or {}).get('zscore'))
+            return (abs(z) if z is not None else 0.0, str(a.get('query_time', '')))
+        ranked = sorted(alerts, key=key, reverse=True)
+        kept, dropped = ranked[:cap], ranked[cap:]
+        dropped_df = pd.DataFrame([{'domain': a.get('domain'), 'client_ip': a.get('client_ip'),
+                                    'timestamp': a.get('query_time')} for a in dropped])
+        extra = self._overflow_alert(
+            ZSCORE_RULE, dropped_df, cap,
+            member_severities=[a['severity'] for a in dropped])
+        return kept + ([extra] if extra else [])
+
+    def _overflow_alert(self, rule, dropped, cap, kind=None, member_severities=None):
         """One summary alert for rows beyond the cap (never drop silently)."""
         n = len(dropped)
         if n == 0:
@@ -852,16 +949,20 @@ class RuleBasedDNSDetector:
         times = (pd.to_datetime(dropped['timestamp'], errors='coerce', utc=True).dropna()
                  if 'timestamp' in dropped.columns else pd.Series([], dtype='datetime64[ns, UTC]'))
         print(f"   ⚠ Cap {cap} reached — {n} more rows summarised in one overflow alert")
+        levels = member_severities if member_severities is not None else [
+            classify_alert(kind, row) for _, row in dropped.iterrows()]
         return self.create_alert(
             rule_name   = rule['name'],
             rule_source = rule['source'],
-            severity    = 'High',
+            severity    = overflow_severity(levels),
             client_ip   = 'multiple',
             domain      = 'multiple',
             details     = {
                 'overflow':       True,
                 'suppressed':     int(n),
                 'cap':            int(cap),
+                'member_severities': {str(k): int(v) for k, v in
+                                      pd.Series(levels).value_counts().items()},
                 'top_domains':    {str(k): int(v) for k, v in top_domains.items()},
                 'top_clients':    {str(k): int(v) for k, v in top_clients.items()},
                 'first_time':     str(times.min()) if len(times) else '',
@@ -887,7 +988,7 @@ class RuleBasedDNSDetector:
             'description':           description,
             'mitre_tactics':         tactics,
             'mitre_techniques':      techniques,
-            'investigation_priority': 'High' if severity == 'High' else 'Normal',
+            'investigation_priority': 'High' if severity in ('High', 'Critical') else 'Normal',
         }
         self.alerts.append(alert)
         self.stats['alerts_by_rule'][rule_name]         += 1
@@ -917,6 +1018,7 @@ class RuleBasedDNSDetector:
             if zscore_features:
                 df_z         = self.zscore_detector.detect_anomalies(df, zscore_features)
                 zscore_alerts = self.zscore_detector.get_anomaly_alerts(df_z, zscore_features, source_file)
+                zscore_alerts = self._cap_zscore(zscore_alerts)
                 all_alerts.extend(zscore_alerts)
                 print(f"   🚨 Statistical alerts: {len(zscore_alerts)}")
 
@@ -929,6 +1031,10 @@ class RuleBasedDNSDetector:
         # MDTI enrichment (unchanged)
         if self.mdt_integration and all_alerts:
             self.alerts = self.enrich_alerts_with_threat_intel(self.alerts)
+
+        counts = final_counts(self.alerts)
+        self.stats['alerts_by_rule'] = defaultdict(int, counts['by_rule'])
+        self.stats['alerts_by_severity'] = defaultdict(int, counts['by_severity'])
 
         self.print_summary()
         return all_alerts
@@ -958,6 +1064,7 @@ class RuleBasedDNSDetector:
         print("="*80)
 
     def export_alerts(self, output_file):
+        counts = final_counts(self.alerts)
         output = {
             'generated':              datetime.now().isoformat(),
             'week':                   4,
@@ -965,8 +1072,8 @@ class RuleBasedDNSDetector:
             'total_queries_analyzed': self.stats['total_queries_analyzed'],
             'total_alerts':           len(self.alerts),
             'ml_rules_active':        self.has_ml_scores,
-            'alerts_by_rule':         dict(self.stats['alerts_by_rule']),
-            'alerts_by_severity':     dict(self.stats['alerts_by_severity']),
+            'alerts_by_rule':         counts['by_rule'],
+            'alerts_by_severity':     counts['by_severity'],
             'rules_used': [
                 {'name': self.nxdomain_rule['name'],    'threshold': self.nxdomain_rule['threshold'],    'source': self.nxdomain_rule['source']},
                 {'name': self.multi_client_rule['name'],'threshold': self.multi_client_rule['threshold'],'source': self.multi_client_rule['source']},

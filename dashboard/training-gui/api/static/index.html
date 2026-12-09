@@ -8,15 +8,17 @@
 <link rel="stylesheet" href="/static/css/shell.css">
 <link rel="stylesheet" href="/static/css/soc-premium.css">
 <link rel="stylesheet" href="/static/css/training.css">
+<link rel="stylesheet" href="/static/css/soc-ambient-bg.css">
 </head>
-<body class="soc-training">
+<body class="soc-training soc-ambient-page">
+<div class="soc-ambient-background" aria-hidden="true"><canvas id="soc-ambient-canvas" data-soc-ambient-canvas></canvas></div>
 <div id="app-chrome">
 <main class="main">
 <div class="trn-gate" id="gate"><div class="panel trn-gate-card">
   <div class="soc-eyebrow">MODEL TRAINING / ADMIN</div>
-  <h2>Admin sign-in</h2><p class="lead">Enter the admin token.</p>
-  <p class="trn-gate-note">This is the training console's admin token (ADMIN_TOKEN), separate from your SOC sign-in. It is kept only for this browser tab.</p>
-  <label for="tok">Admin token</label><input id="tok" type="password" autocomplete="current-password">
+  <h2>Training sign-in</h2><p class="lead">Enter the access token you used to sign in to the SOC.</p>
+  <p class="trn-gate-note">A separately configured training admin token also works. Your entry is kept only for this browser tab.</p>
+  <label for="tok">Access token</label><input id="tok" type="password" autocomplete="off">
   <button class="act" id="signin">Sign in</button><p class="err" id="gerr" role="alert"></p>
 </div></div>
 
@@ -49,6 +51,8 @@
   <div class="panel"><h3>Combine several files</h3>
     <p class="muted">Train scripts/train_models.sh on several files at once (like <code>--files</code>), for example labelled tunnels plus benign traffic. Pick files from the project's data/ folder and uploaded datasets. Nothing is copied: the new dataset is just a list of the files.</p>
     <button class="act quiet" id="bnew">Choose files...</button>
+    <button class="act quiet" id="blive" hidden>Add new data to the live model...</button>
+    <p class="hint" id="blivehint" hidden>Starts from the files the live model was trained on, so the new model learns the old data and yours together (as scripts/train_new_data.sh does). Training on new files alone makes a model forget the old attack types.</p>
     <div id="bform" hidden>
       <label for="bname">Name for the combined dataset</label><input id="bname" maxlength="64" placeholder="e.g. labelled_v3" autocomplete="off">
       <div id="bfiles"></div>
@@ -89,9 +93,10 @@
       <div class="row cap pipe">
         <div><label for="nd">Window size, Path B (queries)</label><input id="nd" type="number" value="20" min="2"></div>
         <div><label for="pb">Path B algorithm</label><select id="pb"><option value="iforest">Isolation Forest (default, minutes)</option><option value="trafficformer">Old autoencoder (slow, only to reproduce old runs)</option></select></div>
-        <div><label for="rt">Data to train on</label><select id="rt"><option value="all">All files in the dataset</option><option value="new_only">Only files not trained before</option></select></div>
+        <div><label for="rt">Data to train on</label><select id="rt"><option value="all">All files in the dataset</option><option value="new_only">Only files not trained before (forgets older data)</option></select></div>
       </div>
-      <div class="row"><div><label for="sd">Random seed</label><input id="sd" type="number" value="42"></div></div>
+      <div class="row"><div><label for="sd">Random seeds</label><input id="sd" type="text" inputmode="numeric" value="42" autocomplete="off" aria-describedby="sdhint">
+        <p class="hint" id="sdhint">One run per seed, one after another on the same split. Promote needs at least 3 seeds: <button class="act quiet small" id="sd3" type="button">Use 42, 43, 44</button></p></div></div>
       <div class="cap pipe">
         <label class="chk"><input type="checkbox" id="ns"> Make a fresh time-ordered split</label>
         <p class="hint">This changes the test set, so results are not comparable with earlier runs.</p>
@@ -125,6 +130,7 @@
 </div>
 
 <script src="/static/js/chrome.js"></script>
+<script src="/static/js/soc-ambient-bg.js"></script>
 <script>
 "use strict";
 // ── SOC shell: top bar + sidebar from /static/js/chrome.js ────────────────
@@ -267,7 +273,7 @@ async function refreshStatus(){
     const ds=selectedDs(),ok=ds&&passed(ds);
     setStep("data",ok?"done":"todo",ok?`Done: ${dsName(ds)}`:"Upload or check a dataset");
     setStep("train",ok?(jobs.length?"done":"todo"):"blocked",ok?(jobs.length?`Done · ${dsName(ds)}`:`Ready · ${dsName(ds)}`):"Blocked: check a dataset first");
-    const running=jobs.filter(j=>j.status==="running").length;
+    const running=jobs.filter(j=>j.status==="running"||j.status==="queued").length;
     setStep("runs",jobs.length?(running?"todo":"done"):"todo",running?`${running} running`:jobs.length?`${jobs.length} run${jobs.length>1?"s":""}`:"No runs yet");
     const cands=models.filter(m=>!m.is_production&&m.deployable!==false).length,live=models.find(m=>m.is_production);
     setStep("models",live?"done":"todo",`${cands} candidate${cands===1?"":"s"}${live?(live.version==="live"?" · live model in models/":` · live ${live.version}`):""}`);
@@ -325,18 +331,33 @@ function showReport(r){
 }
 
 // ── Combine several files (multi-file dataset = train_models.sh --files) ──
-$("bnew").onclick=async()=>{
-  $("bform").hidden=false;$("bnew").hidden=true;loading($("bfiles"),"Loading files...");$("bmsg").textContent="";
+async function openBundleForm(fromLive){
+  $("bform").hidden=false;$("bnew").hidden=true;$("blive").hidden=true;loading($("bfiles"),"Loading files...");$("bmsg").textContent="";
   try{
-    const [pf,ds]=await Promise.all([api("/project-files"),api("/datasets")]);
+    const [pf,ds,live]=await Promise.all([api("/project-files"),api("/datasets"),fromLive?api("/live-files"):null]);
     const up=ds.filter(d=>d.kind==="file");
-    const box=(src,path,size)=>`<label class="pick"><input type="checkbox" data-src="${src}" data-path="${esc(path)}"> ${esc(path)} <span class="muted">${size==null?"":esc(size)+" MB"}</span></label>`;
-    $("bfiles").innerHTML=`<fieldset><legend>Project files (data/)</legend>${pf.length?pf.map(f=>box("project",f.path,f.size_mb)).join(""):'<p class="muted">No data files found.</p>'}</fieldset>
+    const liveSet=new Set(live?live.files.map(f=>f.path):[]);
+    // a live-model file the project list leaves out (filtered name or deep folder) still has to be tickable
+    const proj=pf.concat([...liveSet].filter(x=>!pf.some(f=>f.path===x)).map(x=>({path:x,size_mb:null})));
+    const box=(src,path,size)=>{const lv=src==="project"&&liveSet.has(path);
+      return `<label class="pick"><input type="checkbox" data-src="${src}" data-path="${esc(path)}"${lv?" checked":""}> ${esc(path)} <span class="muted">${size==null?"":esc(size)+" MB"}${lv?" · live model":""}</span></label>`};
+    $("bfiles").innerHTML=`<fieldset><legend>Project files (data/)</legend>${proj.length?proj.map(f=>box("project",f.path,f.size_mb)).join(""):'<p class="muted">No data files found.</p>'}</fieldset>
       <fieldset><legend>Uploaded datasets</legend>${up.length?up.map(d=>box("upload",d.name,d.size_mb)).join(""):'<p class="muted">None uploaded yet.</p>'}</fieldset>`;
+    if(live){
+      if(!live.available){$("bmsg").innerHTML=`<span class=err>${esc(live.reason||"The live model's training files are unknown.")}${live.missing&&live.missing.length?" Missing: "+esc(live.missing.join(", ")):""}</span>`}
+      else{
+        const d=new Date(),p2=x=>String(x).padStart(2,"0");
+        if(!$("bname").value.trim())$("bname").value=`live_plus_${d.getFullYear()}${p2(d.getMonth()+1)}${p2(d.getDate())}`;
+        $("bmsg").innerHTML=`<span class=up>✓ The live model's ${live.files.length} training files are ticked.</span> Now tick your new labelled file(s) as well, then Create and check.`;
+      }
+    }
     $("bname").focus();
-  }catch(e){showError($("bfiles"),e,()=>$("bnew").onclick())}
-};
-$("bcancel").onclick=()=>{$("bform").hidden=true;$("bnew").hidden=false};
+  }catch(e){showError($("bfiles"),e,()=>openBundleForm(fromLive))}
+}
+$("bnew").onclick=()=>openBundleForm(false);
+$("blive").onclick=()=>openBundleForm(true);
+const showBundleButtons=()=>{$("bnew").hidden=false;const cap=document.body.dataset.mode!=="demo";$("blive").hidden=!cap;$("blivehint").hidden=!cap};
+$("bcancel").onclick=()=>{$("bform").hidden=true;showBundleButtons()};
 $("bcreate").onclick=async()=>{
   const files=[...$("bfiles").querySelectorAll("input:checked")].map(i=>({source:i.dataset.src,path:i.dataset.path}));
   if(files.length<2){$("bmsg").innerHTML=`<span class=err>Choose at least two files.</span>`;return}
@@ -345,7 +366,7 @@ $("bcreate").onclick=async()=>{
   try{
     const b=await api("/bundles",{method:"POST",body:{name:$("bname").value.trim(),files}});
     $("bmsg").innerHTML=`<span class=up>Created ${esc(b.name.slice(7))} with ${b.files} files. Checking it...</span>`;
-    $("bform").hidden=true;$("bnew").hidden=false;$("bname").value="";
+    $("bform").hidden=true;showBundleButtons();$("bname").value="";
     st.datasets=await api("/datasets");drawDatasets();
     await check(b.name);
   }catch(e){$("bmsg").innerHTML=`<span class=err>Not created: ${esc(e.message)}</span>`}
@@ -506,6 +527,16 @@ function changedSettings(kind){
   return keys.filter(k=>{const el=$(k);return el.type==="checkbox"?el.checked!==DEFAULTS[k]:String(el.value)!==DEFAULTS[k]}).map(k=>DEFAULT_NAMES[k]);
 }
 $("resetadv").onclick=()=>{Object.entries(DEFAULTS).forEach(([k,v])=>{const el=$(k);if(el.type==="checkbox")el.checked=v;else el.value=v});$("sp").disabled=false;drawReview()};
+// "42, 43 44" -> [42,43,44]; null when something is not a whole number, repeated, or more than 10
+function seedList(){
+  const parts=$("sd").value.split(/[\s,;]+/).filter(Boolean);
+  if(!parts.length||parts.length>10||parts.some(x=>!/^\d{1,9}$/.test(x)))return null;
+  const nums=parts.map(Number);
+  return new Set(nums).size===nums.length?nums:null;
+}
+const seedText=()=>{const sl=seedList();return !sl?"⚠ Random seeds: write whole numbers separated by commas (at most 10, each once), e.g. 42, 43, 44"
+  :sl.length===1?`Random seed: ${sl[0]}`:`Random seeds: ${sl.join(", ")} → ${sl.length} runs, one after another on the same split`};
+$("sd3").onclick=()=>{$("sd").value="42, 43, 44";drawReview()};
 function drawReview(){
   const sel=id=>$(id).options[$(id).selectedIndex].text,cap=document.body.dataset.mode!=="demo";
   const kind=$("trainform").dataset.kind,lm=labelMap();
@@ -516,7 +547,7 @@ function drawReview(){
   items.push(changed.length?"⚙ Changed from the train_models.sh defaults: "+changed.join(", "):"✓ Settings: train_models.sh defaults");
   if(kind==="feature_table"){
     items.push("Trainer: gradient-boosted trees on the file's feature columns, train_models.sh standard (72/14/14 split, threshold at ≤ 0.1% false alarms)",
-      `Random seed: ${$("sd").value}`,"Next: the run opens in 3. Runs");
+      seedText(),"Next: the run opens in 3. Runs");
     $("review").innerHTML=items.map(i=>`<li>${esc(i)}</li>`).join("");return;
   }
   items.push(`Models: ${sel("tp")}`);
@@ -524,7 +555,10 @@ function drawReview(){
     ...($("pcaprow").hidden?[]:[`.pcap label: ${sel("pl").split(":")[0]}`]),`Heuristic labels: ${$("ah").checked?"allowed (experimental)":"not allowed"}`,
     `Split: ${$("ns").checked?"new time-ordered split (not comparable with earlier runs)":sel("sp")}`);
   else items.push(`Trees ${$("ne").value}, epochs ${$("ep").value}, test split ${$("ts").value}`);
-  items.push(`Random seed: ${$("sd").value}`,"Next: the run opens in 3. Runs with the live train_models.sh log");
+  if(cap&&$("rt").value==="new_only")items.push("⚠ Only files not trained before: the models are fitted on the new files alone and can forget the older attack types. To add data, use 1. Data → Add new data to the live model, and keep All files.");
+  const sl=seedList();
+  if(cap&&sl&&sl.length<3)items.push("ℹ Promote needs at least 3 seeds trained the same way (the gate reports mean ± sd). Use 42, 43, 44 to get there in one go.");
+  items.push(seedText(),"Next: the run opens in 3. Runs with the live train_models.sh log");
   $("review").innerHTML=items.map(i=>`<li>${esc(i)}</li>`).join("");
 }
 document.querySelectorAll("#trainform input,#trainform select").forEach(el=>el.addEventListener("change",drawReview));
@@ -532,10 +566,12 @@ $("start").onclick=async()=>{
   const name=selectedDs();if(!name||!passed(name))return;
   const kind=$("trainform").dataset.kind,lp=labelProblem(kind);
   if(lp){$("tmsg").innerHTML=`<span class=err>Not started: ${esc(lp)}</span>`;$("labelrows").querySelector("select").focus();return}
+  const seeds=seedList();
+  if(!seeds){$("tmsg").innerHTML=`<span class=err>Not started: write the random seeds as whole numbers separated by commas (at most 10, each once).</span>`;$("adv").open=true;$("sd").focus();return}
   $("start").disabled=true;$("tmsg").innerHTML=`<span class="muted">Starting training...</span>`;
   try{
     const j=await api("/train",{method:"POST",body:{dataset:name,train_path:$("tp").value,
-      n_estimators:+$("ne").value,epochs:+$("ep").value,test_size:+$("ts").value,seed:+$("sd").value,
+      n_estimators:+$("ne").value,epochs:+$("ep").value,test_size:+$("ts").value,seed:seeds[0],seeds:seeds.length>1?seeds:[],
       label_map:labelMap(),
       split_manifest:kind==="feature_table"||$("ns").checked?"":$("sp").value,
       n_days:+$("nd").value,path_b_model:$("pb").value,retrain:$("rt").value,pcap_label:$("pl").value,
@@ -560,16 +596,19 @@ async function pollRuns(route){
   try{st.jobs=await api("/jobs");drawRuns(route.id)}catch(e){stopPolling();showError($("runlist"),e,()=>render());return}
   const sig=st.jobs.map(j=>j.run_id+":"+j.status).join(",");
   if(sig!==st.jobsSig){st.jobsSig=sig;refreshStatus()}          // keep "1 running" / "Done" in the menu current
-  if(route.id&&(st.runShown!==route.id||st.runStatus==="running"))await showRun(route.id);   // finished runs don't change
+  if(route.id&&(st.runShown!==route.id||st.runStatus==="running"||st.runStatus==="queued"))await showRun(route.id);   // finished runs don't change
 }
 function drawRuns(sel){
   const js=st.jobs||[];
   if(!js.length){$("runlist").innerHTML=`<p>No runs yet.</p><a class="act" href="#/train">Start one in 2. Train →</a>`;return}
-  $("runlist").innerHTML=`<table><tr><th scope="col">Run</th><th scope="col">Dataset</th><th scope="col">Models</th><th scope="col">Started</th><th scope="col">Status</th></tr>`+
+  $("runlist").innerHTML=`<table><tr><th scope="col">Run</th><th scope="col">Dataset</th><th scope="col">Models</th><th scope="col">Seed</th><th scope="col">Started</th><th scope="col">Status</th></tr>`+
     js.map(j=>`<tr class="${j.run_id===sel?"sel":""}"><td><a href="#/runs/${enc(j.run_id)}"${j.run_id===sel?' aria-current="true"':""}>${esc(j.run_id)}</a></td>
-      <td>${esc(dsName(j.dataset))}</td><td>${esc(j.train_path)}</td><td>${esc(fmtTime(j.started))}</td><td>${statusTag(j.status)}</td></tr>`).join("")+"</table>";
+      <td>${esc(dsName(j.dataset))}</td><td>${esc(j.train_path)}</td><td>${esc(seedCell(j))}</td><td>${esc(fmtTime(j.started))}</td><td>${statusTag(j.status)}</td></tr>`).join("")+"</table>";
 }
-function statusTag(s){const t={running:"● running",done:"✓ done",failed:"✕ failed",cancelled:"✕ cancelled"}[s]||s;
+const seedOf=j=>j.params&&j.params.seed!=null?j.params.seed:null;
+// "43 (2 of 3)" for a run that is one seed of a group started together
+function seedCell(j){const s=seedOf(j);if(s==null)return "-";const g=j.group_seeds||[];return g.length>1?`${s} (${g.indexOf(s)+1} of ${g.length})`:String(s)}
+function statusTag(s){const t={running:"● running",queued:"◌ queued",done:"✓ done",failed:"✕ failed",cancelled:"✕ cancelled"}[s]||s;
   return `<span class="tag ${s==="done"?"done-t":esc(s)}">${esc(t)}</span>`}
 async function showRun(id){
   const box=$("rundetail");box.hidden=false;
@@ -583,7 +622,9 @@ async function showRun(id){
   const m=j.metrics,ks=m?Object.keys(LBL).filter(k=>m[k]!=null):[];
   const pre=box.querySelector("pre"),atEnd=!pre||pre.scrollTop+pre.clientHeight>=pre.scrollHeight-8,oldTop=pre?pre.scrollTop:0;
   let next="";
-  if(j.status==="running")next=`<button class="act danger" id="cancel">Cancel run</button>`;
+  const grouped=(j.group_seeds||[]).length>1;
+  if(j.status==="running")next=`<button class="act danger" id="cancel">Cancel run</button>`+(grouped?`<p class="hint">This also cancels the seeds still queued behind it.</p>`:"");
+  else if(j.status==="queued")next=`<p class="muted">Waiting for the earlier seed of this group to finish.</p><button class="act danger" id="cancel">Cancel this seed</button>`;
   else if(j.status==="done"){
     let ver=(st.models||[]).find(x=>x.run_id===j.run_id),modErr=null;
     if(!ver){try{st.models=await api("/models");ver=st.models.find(x=>x.run_id===j.run_id)}catch(e){modErr=e}}
@@ -591,8 +632,8 @@ async function showRun(id){
             :`<p class="warn">This run finished but produced no comparable metrics, so it was not registered as a model.</p><a class="act quiet" href="#/train?dataset=${enc(j.dataset)}">Change settings and retry</a>`;
   }else next=`<p class="err">This run ${esc(j.status)}. The last lines of the log are shown above.</p><a class="act" href="#/train?dataset=${enc(j.dataset)}">Change settings and retry</a>`;
   box.innerHTML=`<h3 tabindex="-1">Run ${esc(j.run_id)}</h3>
-    <p role="status" aria-live="polite">${statusTag(j.status)} · ${j.status==="running"?"running for":"took"} ${esc(fmtDur(elapsed))}</p>
-    <dl class="kv"><dt>Dataset</dt><dd>${esc(dsName(j.dataset))}</dd><dt>Models</dt><dd>${esc(j.train_path)}</dd><dt>Started</dt><dd>${esc(fmtTime(j.started))}</dd>
+    <p role="status" aria-live="polite">${statusTag(j.status)}${j.status==="queued"?"":` · ${j.status==="running"?"running for":"took"} ${esc(fmtDur(elapsed))}`}</p>
+    <dl class="kv"><dt>Dataset</dt><dd>${esc(dsName(j.dataset))}</dd><dt>Models</dt><dd>${esc(j.train_path)}</dd><dt>Seed</dt><dd>${esc(seedCell(j))}</dd><dt>Started</dt><dd>${esc(fmtTime(j.started))}</dd>
     ${j.finished?`<dt>Finished</dt><dd>${esc(fmtTime(j.finished))}</dd>`:""}</dl><br>
     ${ks.length?`<div class="tablewrap"><table><tr>${ks.map(k=>`<th scope="col">${LBL[k]}</th>`).join("")}</tr><tr>${ks.map(k=>`<td>${fmtMetric(k,m[k])}</td>`).join("")}</tr></table></div>`:""}
     ${m&&m.test_data?`<p class="muted">Tested on ${esc(m.test_data)}${m.missed_attacks!=null?` · missed attacks: ${esc(m.missed_attacks)}`:""}</p>`:""}${m&&m.note?`<p class=warn>! ${esc(m.note)}</p>`:""}<br>
@@ -600,7 +641,7 @@ async function showRun(id){
   const p2=box.querySelector("pre");p2.scrollTop=atEnd?p2.scrollHeight:oldTop;
   const c=$("cancel");
   if(c)c.onclick=async()=>{
-    if(!confirm(`Stop training run ${j.run_id}? The partly trained model is discarded.`))return;
+    if(!confirm(j.status==="queued"?`Cancel queued run ${j.run_id}? It will not be trained.`:`Stop training run ${j.run_id}? The partly trained model is discarded.`+(grouped?" The seeds still queued behind it are cancelled too.":"")))return;
     c.disabled=true;
     try{await api("/jobs/"+enc(j.run_id)+"/cancel",{method:"POST"});st.runShown=null;await pollRuns(st.route)}
     catch(e){c.disabled=false;box.insertAdjacentHTML("beforeend",`<p class=err>Could not cancel: ${esc(e.message)}</p>`)}
@@ -657,7 +698,7 @@ async function compare(v){
       await viewModels(st.route);
       $("livebox").innerHTML=`<b>✓ ${esc(v)} is now live in production (champion).</b>`+(prod?` ${esc(prod)} can be restored with Roll back.`:"");
       refreshStatus();
-    }catch(e){$("pmsg").innerHTML=`<span class=err>Not promoted: ${esc(e.message)}</span>`}
+    }catch(e){$("pmsg").innerHTML=`<span class=err style="white-space:pre-line">Not promoted: ${esc(e.message)}</span>`}
     finally{if($("pro"))$("pro").disabled=false}
   };
 }
@@ -672,7 +713,7 @@ $("rollback").onclick=async()=>{
 
 // ── Start ─────────────────────────────────────────────────────────────────
 async function boot(){
-  try{const c=await api("/config");document.body.dataset.mode=c.mode;$("file").accept=c.upload_exts.join(",");$("gate").hidden=true}
+  try{const c=await api("/config");document.body.dataset.mode=c.mode;$("file").accept=c.upload_exts.join(",");$("gate").hidden=true;if($("bform").hidden)showBundleButtons()}
   catch(e){if(e.status!==401){document.querySelector("main").insertAdjacentHTML("afterbegin",`<p class="notice bad">Could not load settings: ${esc(e.message)}</p>`)}return}
   st.route=null;await render();
 }

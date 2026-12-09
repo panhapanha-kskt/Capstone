@@ -72,18 +72,13 @@ enum dns_type {
 };
 
 /*
- * Zone records mirroring the live Technitium DNS configuration:
+ * Zone records mirroring the live Technitium DNS configuration (cadt.edu.kh):
  *
- *  #  Name    Type   Data
- *  1  @       DNAME  articles
- *  2  @       TXT    Hello From Capstone Server\n
- *  3  @       RP     sop98886@gmail.com
- *  4  @       MX     1 shop
- *  5  access  CNAME  admin
- *  6  @       NS     elearning.cadt.edu.kh
- *  7  @       A      192.168.44.144
- *  8  @       NS     379adf325788
- *  9  @       SOA    379adf325788 hostadmin@lab.local 1 900 300 604800 900
+ *  #  Name       Type   Data
+ *  1  testing    TXT    Hello this is a testing capstone.\n
+ *  2  haha_test  A      192.168.0.11
+ *  3  @          NS     4feb86d05301
+ *  4  @          SOA    4feb86d05301 hostadmin.cadt.edu.kh 1 900 300 604800 900
  */
 typedef struct {
     char     name[256];   /* subdomain label; "@" means base domain  */
@@ -96,15 +91,10 @@ typedef struct {
  * Named entries (e.g. "access") are prefixed: "access.<target_domain>".
  */
 dns_record_t zone_records[] = {
-    /* record 1 */  {"@",      TYPE_DNAME, "articles"},
-    /* record 2 */  {"@",      TYPE_TXT,   "Hello From Capstone Server"},
-    /* record 3 */  {"@",      TYPE_RP,    "sop98886@gmail.com"},
-    /* record 4 */  {"@",      TYPE_MX,    "1 shop"},
-    /* record 5 */  {"access", TYPE_CNAME, "admin"},
-    /* record 6 */  {"@",      TYPE_NS,    "elearning.cadt.edu.kh"},
-    /* record 7 */  {"@",      TYPE_A,     "192.168.44.144"},
-    /* record 8 */  {"@",      TYPE_NS,    "379adf325788"},
-    /* record 9 */  {"@",      TYPE_SOA,   "379adf325788 hostadmin.lab.local 1 900 300 604800 900"},
+    /* record 1 */  {"testing",   TYPE_TXT, "Hello this is a testing capstone."},
+    /* record 2 */  {"haha_test", TYPE_A,   "192.168.0.11"},
+    /* record 3 */  {"@",         TYPE_NS,  "4feb86d05301"},
+    /* record 4 */  {"@",         TYPE_SOA, "4feb86d05301 hostadmin.cadt.edu.kh 1 900 300 604800 900"},
 };
 #define NUM_RECORDS (sizeof(zone_records) / sizeof(dns_record_t))
 
@@ -293,6 +283,7 @@ typedef struct {
     int  nxdomain_flood;
     int  edns0_buffer;
     int  query_type;
+    int  port;
     char wordlist_path[512];
     char nxdomain_wordlist_path[512];
     char target_domain[256];
@@ -421,7 +412,7 @@ void *attack_thread(void *arg) {
 
     struct sockaddr_in dest = {
         .sin_family = AF_INET,
-        .sin_port   = htons(53)
+        .sin_port   = htons(config->port)
     };
     inet_pton(AF_INET, config->dns_server, &dest.sin_addr);
 
@@ -767,6 +758,7 @@ void print_usage(char *progname) {
     printf("  -t N              Number of threads (1-%d, default: 4)\n", MAX_THREADS);
     printf("  -d N              Duration in seconds (default: 60)\n");
     printf("  -r N              Queries per second total (default: 1000)\n");
+    printf("  -p N              DNS server port (default: 53; Technitium Docker = 5353)\n");
     printf("  -w PATH           Subdomain wordlist (default: %s)\n", DEFAULT_WORDLIST ? DEFAULT_WORDLIST : "none");
     printf("  -W PATH           NXDOMAIN wordlist  (default: %s)\n", DEFAULT_NXDOMAIN_WORDLIST ? DEFAULT_NXDOMAIN_WORDLIST : "none");
     printf("  --type TYPE       Query type (A, NS, MX, TXT, ANY, etc)\n");
@@ -799,6 +791,7 @@ int main(int argc, char **argv) {
         .nxdomain_flood      = 0,
         .edns0_buffer        = 0,
         .query_type          = 0,
+        .port                = 53,
     };
     /* wordlist defaults are NULL — paths stay zero-initialized */
 
@@ -818,6 +811,7 @@ int main(int argc, char **argv) {
         }
         else if (strcmp(argv[i], "-d") == 0 && i+1 < argc) config.duration   = atoi(argv[++i]);
         else if (strcmp(argv[i], "-r") == 0 && i+1 < argc) config.qps        = atoi(argv[++i]);
+        else if (strcmp(argv[i], "-p") == 0 && i+1 < argc) config.port       = atoi(argv[++i]);
         else if (strcmp(argv[i], "-w") == 0 && i+1 < argc)
             strncpy(config.wordlist_path, argv[++i], sizeof(config.wordlist_path) - 1);
         else if (strcmp(argv[i], "-W") == 0 && i+1 < argc)

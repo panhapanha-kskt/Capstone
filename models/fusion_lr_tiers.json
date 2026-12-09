@@ -1,8 +1,8 @@
 {
-  "q90": 0.0016058497877286908,
-  "q99": 0.0027686477902292535,
-  "high": 0.4873905775579868,
-  "n_benign": 17663,
+  "q90": 0.001332545468760808,
+  "q99": 0.002011954084163104,
+  "high": 0.504458567390002,
+  "n_benign": 26663,
   "note": "V1 was fitted on these validation rows, so its benign quantiles are in-sample.",
   "tier_source": "v1_in_sample_val",
   "threshold_rule": ">=",

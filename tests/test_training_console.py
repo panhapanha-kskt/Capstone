@@ -580,3 +580,172 @@ def test_page_offers_dataset_delete_with_confirmation():
     fn = page[page.index("async function deleteDataset"):page.index("async function deleteBundle")]
     assert "confirm(" in fn and "cannot be undone" in fn and '"/datasets/"+enc(name)+"/delete"' in fn
     assert 'data-delfile="' in page and 'button[data-delfile]' in page
+
+
+# ── Train more data on the live model, several seeds in one go, gate report (2026-12-07) ──────────
+# GUI runs were trained on a 3-file bundle while the live model had learned from 10 files, one seed
+# per click although the gate needs 3, and a failed Promote showed raw script output.
+
+def test_live_model_files_come_from_the_provenance_file(project, monkeypatch, tmp_path):
+    prod = tmp_path / "models"
+    prod.mkdir()
+    monkeypatch.setattr(S, "PRODUCTION", prod)
+    c = TestClient(main.app)
+    assert c.get("/api/live-files").status_code == 401
+    r = c.get("/api/live-files", headers=TOKEN).json()
+    assert r["available"] is False and "training_provenance.json" in r["reason"]      # no live model yet
+    listed = [{"path": PF[0], "records": 30}, {"path": str(project / PF[1]), "records": 50}]   # relative and absolute
+    (prod / "training_provenance.json").write_text(json.dumps({"source_files": listed}))
+    r = c.get("/api/live-files", headers=TOKEN).json()
+    assert r["available"] is True and [f["path"] for f in r["files"]] == PF[:2]
+    assert all(f["source"] == "project" for f in r["files"]) and r["files"][0]["rows"] == 30
+    # the live files plus a new upload make an ordinary combined dataset
+    _write("new.csv", "timestamp,client_ip,domain,label", ["2026-12-07T10:00:00,10.0.0.1,a.example.com,1"])
+    files = [{"source": f["source"], "path": f["path"]} for f in r["files"]] + [{"source": "upload", "path": "new.csv"}]
+    assert c.post("/api/bundles", headers=TOKEN, json={"name": "live_plus", "files": files}).json()["files"] == 3
+    # a file that is not on this machine: say so instead of quietly training on less
+    listed.append({"path": "data/external/tu2023/tunnels_iodine.json", "records": 15000})
+    (prod / "training_provenance.json").write_text(json.dumps({"source_files": listed}))
+    r = c.get("/api/live-files", headers=TOKEN).json()
+    assert r["available"] is False and r["missing"] == ["data/external/tu2023/tunnels_iodine.json"]
+    assert "less data than the live model" in r["reason"]
+
+
+FAKE_TRAINER = '''
+import json, os, sys
+from pathlib import Path
+run, p = Path(os.environ["RUN_DIR"]), json.loads(os.environ["PARAMS_JSON"])
+print("fake trainer seed", p["seed"], flush=True)
+if p["seed"] == int(os.environ.get("FAIL_SEED", "-1")):
+    sys.exit(7)
+(run / "model").mkdir()
+(run / "model" / "split_manifest.json").write_text("{}")
+(run / "seen.json").write_text(json.dumps(p))
+(run / "metrics.json").write_text(json.dumps({"f1": 0.9}))
+'''
+
+
+@pytest.fixture
+def fake_trainer(monkeypatch, tmp_path):
+    script = tmp_path / "fake_trainer.py"
+    script.write_text(FAKE_TRAINER)
+    monkeypatch.setattr(S, "TRAIN_COMMAND", f'"{sys.executable}" "{script}"')
+    monkeypatch.setattr(S, "PROJECT_DIR", tmp_path)
+    return script
+
+
+def _wait_all(run_ids, timeout=60):
+    end = time.time() + timeout
+    while time.time() < end:
+        js = [jobs.get_job(r) for r in run_ids]
+        if all(j["status"] not in jobs.BUSY for j in js):
+            return js
+        time.sleep(0.2)
+    pytest.fail(f"runs still busy: {[(j['run_id'], j['status']) for j in js]}")
+
+
+def _group(first):
+    return sorted(j["run_id"] for j in jobs.list_jobs(500) if j.get("group") == first["group"])
+
+
+def test_several_seeds_train_one_after_another_on_the_first_seeds_split(fake_trainer):
+    name = _raw()
+    c = TestClient(main.app)
+    r = c.post("/api/train", headers=TOKEN, json={"dataset": name, "seed": 42, "seeds": [42, 43, 44], "new_split": True})
+    assert r.status_code == 200, r.text
+    first = r.json()
+    ids = _group(first)
+    assert len(ids) == 3 and ids[0] == first["run_id"] and first["group_seeds"] == [42, 43, 44]
+    busy = c.post("/api/train", headers=TOKEN, json={"dataset": name})          # the queued seeds keep the console busy
+    assert busy.status_code == 409 or all(jobs.get_job(i)["status"] == "done" for i in ids)
+    js = _wait_all(ids)
+    assert [j["status"] for j in js] == ["done"] * 3, [jobs.tail_log(i) for i in ids]
+    assert [j["params"]["seed"] for j in js] == [42, 43, 44]
+    seen = [json.loads((S.RUNS / i / "seen.json").read_text()) for i in ids]
+    assert seen[0]["new_split"] is True and seen[0]["split_manifest"] == ""       # seed 1 makes the split
+    split = str(S.RUNS / ids[0] / "model" / "split_manifest.json")
+    for s in seen[1:]:                                                            # the others reuse it
+        assert s["new_split"] is False and s["split_manifest"] == split
+    assert "using the split of seed" in jobs.tail_log(ids[1])
+    # three runs of one candidate: the gate would get all three
+    ms = c.get("/api/models", headers=TOKEN).json()
+    assert len(ms) == 3
+    reg = registry._load()
+    same = [x for x in reg["models"] if registry._seedless(x["params"]) == registry._seedless(reg["models"][0]["params"])]
+    assert len(same) == 3
+
+
+def test_a_failed_seed_stops_the_seeds_queued_behind_it(fake_trainer, monkeypatch):
+    monkeypatch.setenv("FAIL_SEED", "42")
+    first = jobs.start_seed_runs(_raw(), "both", {"new_split": False}, "pipeline", [42, 43])
+    ids = _group(first)
+    js = _wait_all(ids)
+    assert [j["status"] for j in js] == ["failed", "failed"]
+    assert "seed 42 failed earlier" in jobs.tail_log(ids[1])
+    assert not (S.RUNS / ids[1] / "seen.json").exists()                           # never trained
+
+
+def test_cancelling_a_queued_seed_skips_only_that_seed(fake_trainer, tmp_path):
+    fake_trainer.write_text("import time\ntime.sleep(1.5)\n" + FAKE_TRAINER)       # long enough to cancel seed 3
+    first = jobs.start_seed_runs(_raw(), "both", {}, "pipeline", [1, 2, 3])
+    ids = _group(first)
+    assert jobs.get_job(ids[2])["status"] == "queued"
+    assert jobs.cancel_job(ids[2])["status"] == "cancelled"
+    js = _wait_all(ids)
+    assert [j["status"] for j in js] == ["done", "done", "cancelled"]
+    with pytest.raises(RuntimeError, match="not running"):
+        jobs.cancel_job(ids[0])
+
+
+@pytest.mark.parametrize("seeds,msg", [([42, 42], "once"), ([1], "between 2 and"), (list(range(11)), "between 2 and")])
+def test_seed_groups_are_validated(fake_trainer, seeds, msg):
+    with pytest.raises(ValueError, match=msg):
+        jobs.start_seed_runs(_raw(), "both", {}, "pipeline", seeds)
+    assert not list(S.RUNS.iterdir())
+
+
+def test_failed_gate_names_the_failed_checks_and_what_to_do(monkeypatch, tmp_path):
+    monkeypatch.setattr(jobs, "list_jobs", lambda n=500: [])
+    monkeypatch.setattr(S, "PROJECT_DIR", tmp_path)
+    S.REGISTRY.write_text(json.dumps({"models": [_reg_run("v1", 42), _reg_run("v2", 43), _reg_run("v3", 44)],
+                                      "production": None, "history": []}))
+    checks = [{"criterion": "seeds", "passed": True, "detail": "3 seed(s)"},
+              {"criterion": "FPR within budget (mean)", "passed": False, "detail": "mean test FPR 0.8433%; budget 0.100%"},
+              {"criterion": "beats every rule baseline (F1, every seed)", "passed": False, "detail": "record_type F1 1.0000 >= 0.9954"}]
+
+    def part_b(name, dirs):
+        assert name == "console_v3" and len(dirs) == 3
+        (tmp_path / "runs").mkdir(exist_ok=True)
+        (tmp_path / "runs" / f"{name}_gate.json").write_text(json.dumps({"checks": checks, "passed": False}))
+        return 1, "raw script output"
+
+    monkeypatch.setattr(registry, "_run_part_b", part_b)
+    with pytest.raises(RuntimeError) as e:
+        registry.promote("v3")
+    msg = str(e.value)
+    assert "passed 1 of 3 checks" in msg and "raw script output" not in msg
+    assert "✕ FPR within budget (mean): mean test FPR 0.8433%" in msg and "3,000 benign test rows" in msg
+    assert "✕ beats every rule baseline" in msg and "record-type rule" in msg
+    assert "runs/console_v3_gate.json" in msg and "seeds: 3 seed(s)" not in msg     # passed checks are not listed
+    assert registry._load()["production"] is None
+    # a report left over from an earlier attempt is not shown as this attempt's result
+    old = tmp_path / "runs" / "console_v3_gate.json"
+    monkeypatch.setattr(registry, "_run_part_b", lambda name, dirs: (os.utime(old, (1, 1)), (1, "raw script output"))[1])
+    with pytest.raises(RuntimeError, match="raw script output"):
+        registry.promote("v3")
+
+
+def test_siblings_ignore_which_split_file_each_seed_was_given():
+    a = {"seed": 42, "new_split": True, "split_manifest": "", "n_days": 20}
+    b = {"seed": 43, "new_split": False, "split_manifest": "/runs/x/model/split_manifest.json", "n_days": 20}
+    assert registry._seedless(a) == registry._seedless(b) == {"n_days": 20}
+    assert registry._seedless({**b, "n_days": 10}) != registry._seedless(a)
+
+
+def test_page_offers_live_model_data_seeds_and_the_new_only_warning(page):
+    assert 'id="blive"' in page and 'api("/live-files")' in page and "live_plus_" in page
+    assert '<input id="sd" type="text"' in page and 'id="sd3"' in page and "function seedList()" in page
+    assert 'seed:seeds[0],seeds:seeds.length>1?seeds:[]' in page
+    assert "Only files not trained before (forgets older data)" in page
+    assert 'queued:"◌ queued"' in page and 'j.status==="running"||j.status==="queued"' in page
+    assert 'white-space:pre-line' in page[page.index('id="pro"'):]

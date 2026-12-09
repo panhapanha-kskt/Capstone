@@ -1,0 +1,45 @@
+/* The static gradient is the complete reduced-motion and no-JavaScript backdrop. */
+body.triage-page,
+body.triage-page.soc-workbench.soc-triage {
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse 95% 80% at 50% 42%, transparent 38%, #030a1499 100%),
+    radial-gradient(ellipse 75% 65% at 78% 5%, #102b3a 0%, transparent 74%),
+    linear-gradient(145deg, #081320 0%, #0d1b2a 56%, #0a202c 100%);
+}
+
+.triage-page .triage-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.triage-page #triage-background-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* The shell remains above the decorative layer; its menus keep their own z-index. */
+.triage-page > :is(#app-chrome, .topbar, .wrap) {
+  position: relative;
+  z-index: 1;
+}
+
+.triage-page.soc-shell > .topbar { z-index: 5; }
+
+.triage-page.soc-shell .topbar {
+  background: linear-gradient(100deg, #101d2df0, #101e2ee8);
+}
+
+.triage-page.soc-shell .sidebar { background: #0e1b2bf0; }
+
+/* Nearly solid work surfaces retain table and chart contrast. */
+.triage-page.soc-triage .tri-panel {
+  background: linear-gradient(155deg, #18293af2, #132233f2);
+}
+
+.triage-page.soc-triage .qtable th { background: #16273af7; }

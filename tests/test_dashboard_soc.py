@@ -84,6 +84,19 @@ def fp_of(i):
 
 
 # ── security ───────────────────────────────────────────────────
+def test_standalone_capture_allows_local_lab_without_demo_binding(monkeypatch):
+    old_mode = server.STATE.mode
+    try:
+        server.STATE.mode = "live"
+        monkeypatch.setenv("SOC_STANDALONE_CAPTURE", "1")
+        access = server._capture_access_state()
+        assert access["allowed"] is True
+        assert access["status"] == "local_lab"
+        assert server._stop_pipeline_without_entitlement() is False
+    finally:
+        server.STATE.mode = old_mode
+
+
 def test_internal_gateway_token_guards_reads_and_writes(base, monkeypatch):
     token = "test-internal-token-01234567890123456789"
     monkeypatch.setenv("SOC_INTERNAL_TOKEN", token)
@@ -430,9 +443,56 @@ def test_training_page_gets_a_csp_nonce_on_every_script(base):
 def test_sidebar_links_to_model_training_and_the_page_mounts_the_shell():
     chrome = (ROOT / "dashboard" / "static" / "js" / "chrome.js").read_text(encoding="utf-8")
     assert '{href:"/training", label:"Model training", key:"training"}' in chrome
-    assert chrome.index('href:"/training"') < chrome.index('label:"Classic dashboard"')
     page = (ROOT / "dashboard" / "training-gui" / "api" / "static" / "index.html").read_text(encoding="utf-8")
     assert '<div id="app-chrome">' in page and 'SHELL.mount({active:"training"})' in page
     assert '<script src="/static/js/chrome.js"></script>' in page and 'href="/static/css/training.css"' in page
     assert 'class="soc-training"' in page and "Back to dashboard" not in page
     assert "startViewTransition" in page and "prefers-reduced-motion: reduce" in page
+
+
+# ── time-range filtering (Alerts + Event explorer) ─────────────────────────────
+
+def test_event_time_prefers_query_time_over_alert_timestamp():
+    now = datetime.now()
+    yesterday = (now - timedelta(days=1)).replace(microsecond=0)
+    a = {"timestamp": now.isoformat(), "query_time": yesterday.strftime("%Y-%m-%d %H:%M:%S"), "details": {}}
+    assert server.event_epoch(a) == pytest.approx(yesterday.timestamp())
+    # aggregate rules carry a time window instead of a query time
+    assert server.event_epoch({"timestamp": now.isoformat(), "details": {"time_window": yesterday.isoformat()}}) \
+        == pytest.approx(yesterday.timestamp())
+    # overflow summaries: last_time is log-local time that the engine labels +00:00
+    assert server.event_epoch({"timestamp": now.isoformat(),
+                               "details": {"last_time": yesterday.strftime("%Y-%m-%d %H:%M:%S") + "+00:00"}}) \
+        == pytest.approx(yesterday.timestamp())
+    assert server.event_epoch({"timestamp": now.isoformat(), "details": {}}) == pytest.approx(now.timestamp())
+    assert server.event_epoch({"details": {}}) is None
+
+
+def test_time_range_filters_events_and_alert_feed(base):
+    now = time.time()
+    for path, key in (("/api/events", "total"), ("/api/alerts", "total")):
+        _, _, everything = req(base, "GET", path)
+        assert everything[key] == len(ALERTS)
+        _, _, recent = req(base, "GET", f"{path}?from={now - 3600}&to={now + 60}")
+        assert recent[key] == len(ALERTS)
+        _, _, older = req(base, "GET", f"{path}?from={now - 7 * 86400}&to={now - 86400}")     # nothing that old
+        assert older[key] == 0
+        _, _, narrow = req(base, "GET", f"{path}?from={now - 100}&to={now + 60}")             # only the 1-minute-old alert
+        assert narrow[key] == 1
+    _, _, state = req(base, "GET", f"/api/state?from={now - 100}&to={now + 60}")
+    assert len(state["feed"]) == 1 and state["feed_matched"] == 1 and state["feed"][0]["event_time"]
+
+
+def test_time_range_end_is_exclusive(base):
+    t = server.event_epoch(ALERTS[0])
+    _, _, upto = req(base, "GET", f"/api/events?from={t - 1}&to={t}")
+    assert upto["total"] == 0
+    _, _, incl = req(base, "GET", f"/api/events?from={t}&to={t + 1}")
+    assert incl["total"] == 1
+
+
+def test_bad_time_range_is_rejected_not_ignored(base):
+    for path in ("/api/events", "/api/alerts", "/api/state"):
+        for qs in ("from=garbage", "to=nan", "from=200&to=100"):
+            status, _, body = req(base, "GET", f"{path}?{qs}")
+            assert status == 400 and "error" in body, (path, qs)

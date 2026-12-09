@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Supervisor for one soc service, plus the helpers scripts/soc.sh calls. Linux/WSL, no root.
 
-    python3 scripts/soc_supervisor.py detector     # supervise push listener + dashboard/server.py
+    python3 scripts/soc_supervisor.py detector     # supervise push listener + dashboard/server.py + Go gateway
     python3 scripts/soc_supervisor.py learner      # supervise scripts/learner.py
     python3 scripts/soc_supervisor.py status       # what `soc.sh status` prints (exit 0 all running, 3 not)
     python3 scripts/soc_supervisor.py env          # shell variables for soc.sh
@@ -15,7 +15,7 @@ One supervisor per service, so a crash in one can never restart the other. Each 
     SIGTERM to the group → stop_timeout_s → SIGKILL to the group (no orphaned pipeline steps);
   - restarts a child that exits or fails its health check, after min(base·2^(n-1), max) seconds;
     n goes back to 0 once the child has been healthy for reset_after_healthy_s;
-  - health: dashboard /api/health, listener /healthz, learner = fresh runs/soc/learner.heartbeat;
+  - health: private dashboard /api/health, listener and gateway /healthz, learner heartbeat;
   - copies each child's output to logs/soc/<child>.log, rotated by size (10 MB x 5 by default);
   - writes runs/soc/state/<child>.json (pid, pgid, uptime, restarts, last exit, backoff, health).
 Settings: config/soc.yaml (or $SOC_CONFIG); see src/dns_detect/soc/config.py for env overrides.
@@ -49,7 +49,7 @@ from dns_detect.soc import triggers as T  # noqa: E402
 
 SERVICES = ("detector", "learner")
 STRAY_PATTERNS = {
-    "detector": ("technitium_push_listener.py", "dashboard/server.py", "soc_supervisor.py detector"),
+    "detector": ("technitium_push_listener.py", "dashboard/server.py", "soc-gateway", "soc_supervisor.py detector"),
     "learner": ("scripts/learner.py", "train_models.sh", "run_candidate_seeds.sh", "train_new_data.sh",
                 "soc_supervisor.py learner"),
 }
@@ -173,9 +173,12 @@ def port_open(url, timeout=1.0):
         return False
 
 
-def http_ok(url, timeout):
+def http_ok(url, timeout, token=None):
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "soc-supervisor"})
+        headers = {"User-Agent": "soc-supervisor"}
+        if token:
+            headers["X-SOC-Internal-Token"] = token
+        req = urllib.request.Request(url, headers=headers)
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 (local health URL)
             return 200 <= r.status < 300
     except (urllib.error.URLError, OSError, ValueError):
@@ -249,6 +252,12 @@ def child_env(cfg):
     env["PYTHONUNBUFFERED"] = "1"
     if cfg.get("_config_file"):
         env["SOC_CONFIG"] = cfg["_config_file"]
+    if cfg["detector"].get("standalone_capture"):
+        env["SOC_STANDALONE_CAPTURE"] = "1"
+    if cfg["detector"].get("gateway", {}).get("enabled"):
+        env["SOC_INTERNAL_TOKEN"] = soc_config.gateway_token(cfg)
+        env["TRAINING_ALLOW_ANALYST_TOKENS"] = "1"
+        env["GATEWAY_CREDENTIALS_FILE"] = str(soc_config.rpath(cfg["detector"]["gateway"]["credentials_file"]))
     return env
 
 
@@ -290,7 +299,8 @@ class Child:
                 return False
             return age < float(self.sup.cfg["learner"]["heartbeat_stale_s"])
         if self.health_url:
-            return http_ok(self.health_url, float(self.sup.cfg["health"]["timeout_s"]))
+            token = soc_config.gateway_token(self.sup.cfg) if self.name == "dashboard" else None
+            return http_ok(self.health_url, float(self.sup.cfg["health"]["timeout_s"]), token)
         return True
 
     def start(self, now):
@@ -700,7 +710,8 @@ def wait_healthy(cfg, services, timeout):
                 if st.get("state") != "running":
                     ok = False
                 elif st.get("health_url") and st.get("health") is not True:
-                    ok = ok and http_ok(st["health_url"], 2.0)
+                    token = soc_config.gateway_token(cfg) if st.get("name") == "dashboard" else None
+                    ok = ok and http_ok(st["health_url"], 2.0, token)
         if ok:
             return 0
         if time.time() >= end:
@@ -749,7 +760,7 @@ def kill_groups(cfg, services):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("command", choices=["detector", "learner", "status", "env", "wait-healthy", "strays",
+    ap.add_argument("command", choices=["detector", "learner", "status", "env", "validate", "wait-healthy", "strays",
                                         "kill-groups"])
     ap.add_argument("services", nargs="*", help="for wait-healthy / strays / kill-groups (default: both)")
     ap.add_argument("--foreground", action="store_true", help="also print the supervisor log to stderr")
@@ -763,6 +774,13 @@ def main(argv=None):
         return status(cfg)
     if a.command == "env":
         print(shell_env(cfg))
+        return 0
+    if a.command == "validate":
+        try:
+            soc_config.validate_gateway(cfg)
+        except (OSError, ValueError) as exc:
+            print(f"gateway setup error: {exc}", file=sys.stderr)
+            return 1
         return 0
     if a.command == "wait-healthy":
         return wait_healthy(cfg, svcs, a.timeout)

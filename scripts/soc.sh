@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# soc.sh — one command for the whole SOC: Detector (push listener + dashboard/server.py watch loop) and
+# soc.sh — one command for the whole SOC: Detector (push listener + live Python dashboard + Go login gateway) and
 # Learner (scripts/learner.py: trains only on drift / new captures / >=50 verdicts). Two independent
 # services, each under its own supervisor (scripts/soc_supervisor.py), linked only by models/ + the gate.
 #
@@ -141,6 +141,7 @@ do_up() {
   local -a svcs=("$@")
   local rc=0 s
   [[ ${#svcs[@]} -eq 0 ]] && svcs=(detector learner)
+  "$PY" scripts/soc_supervisor.py validate || return 1
   for s in "${svcs[@]}"; do svc_up "$s" || rc=1; done
   [[ $rc -ne 0 ]] && return 1
   local wait_s="${SOC_UP_WAIT_S:-$SOC_STARTUP_GRACE}"
@@ -170,7 +171,7 @@ do_logs() {
   [[ ${#svcs[@]} -eq 0 ]] && svcs=(detector learner)
   for s in "${svcs[@]}"; do
     if [[ "$s" == detector ]]; then
-      files+=("$SOC_LOG_DIR/listener.log" "$SOC_LOG_DIR/dashboard.log" "$SOC_LOG_DIR/supervisor-detector.log")
+      files+=("$SOC_LOG_DIR/listener.log" "$SOC_LOG_DIR/dashboard.log" "$SOC_LOG_DIR/gateway.log" "$SOC_LOG_DIR/supervisor-detector.log")
     else
       files+=("$SOC_LOG_DIR/learner.log" "$SOC_LOG_DIR/supervisor-learner.log")
       f="$(ls -t "$SOC_LOG_DIR"/train_*.log 2>/dev/null | head -n 1 || true)"

@@ -1,23 +1,129 @@
 {
-  "merged_at": "2026-11-17T12:48:56Z",
-  "rows": 18349,
+  "merged_at": "2026-12-07T08:58:55Z",
+  "rows": 380004,
   "inputs": [
     {
-      "path": "/mnt/d/year-4/capstone/Capstone/training-gui/gui_data_capstone/datasets/oct24_set/labeled_benign.json",
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/cic/cic_benign_train.json",
+      "original": null,
+      "type": "json",
+      "records": 41275,
+      "checksum": "535c659ac728ce7e"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/benign_alexa.json",
+      "original": null,
+      "type": "json",
+      "records": 68710,
+      "checksum": "ddacdc936a986498"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_cobaltstrike.json",
+      "original": null,
+      "type": "json",
+      "records": 15000,
+      "checksum": "324c3a85243abf2e"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_det.json",
+      "original": null,
+      "type": "json",
+      "records": 15000,
+      "checksum": "f526852544456fb5"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_dns_shell.json",
+      "original": null,
+      "type": "json",
+      "records": 15000,
+      "checksum": "7f31de9b028c1ce1"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_dnscat2.json",
+      "original": null,
+      "type": "json",
+      "records": 15000,
+      "checksum": "28db4418f02af0dc"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_iodine.json",
+      "original": null,
+      "type": "json",
+      "records": 15000,
+      "checksum": "e67f9872ce7fb622"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_ozymandns.json",
+      "original": null,
+      "type": "json",
+      "records": 15000,
+      "checksum": "bf2e1a042e4c37ce"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/labeled_benign.json",
       "original": null,
       "type": "json",
       "records": 8353,
       "checksum": "e6313bd0c5155080"
     },
     {
-      "path": "/mnt/d/year-4/capstone/Capstone/training-gui/gui_data_capstone/datasets/oct24_set/labeled_tunnels.json",
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/labeled_tunnels.json",
       "original": null,
       "type": "json",
       "records": 10000,
       "checksum": "423531d278ee0713"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_dnsexfiltrator_modified_txt_up_1796623927.json",
+      "original": null,
+      "type": "json",
+      "records": 74983,
+      "checksum": "53d8e2863cbdc820"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_dnspot_1796624018.json",
+      "original": null,
+      "type": "json",
+      "records": 26687,
+      "checksum": "3a87bc8ddc3ba39d"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00000_20230805150331_1796633813.json",
+      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00000_20230805150331.pcap",
+      "type": "json",
+      "records": 15000,
+      "checksum": "6122211c6f4e9119"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00001_20230805152732_1796633830.json",
+      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00001_20230805152732.pcap",
+      "type": "json",
+      "records": 15000,
+      "checksum": "4f88955cdb8f2590"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00002_20230805155315_1796633846.json",
+      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00002_20230805155315.pcap",
+      "type": "json",
+      "records": 15000,
+      "checksum": "4ec462cc1e6307fb"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00003_20230805162300_1796633862.json",
+      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00003_20230805162300.pcap",
+      "type": "json",
+      "records": 15000,
+      "checksum": "4a9599325ebc4c74"
     }
   ],
   "per_source": [
+    {
+      "source_file": "ALEXA.pcap",
+      "source_type": "pcap",
+      "rows": 68710,
+      "labeled_rows": 68710,
+      "attack": 0,
+      "benign": 68710
+    },
     {
       "source_file": "benign_dns.pcap",
       "source_type": "pcap",
@@ -25,6 +131,46 @@
       "labeled_rows": 8349,
       "attack": 0,
       "benign": 8349
+    },
+    {
+      "source_file": "benign_heavy_1_dns.pcap",
+      "source_type": "pcap",
+      "rows": 23102,
+      "labeled_rows": 23102,
+      "attack": 0,
+      "benign": 23102
+    },
+    {
+      "source_file": "benign_heavy_2_dns.pcap",
+      "source_type": "pcap",
+      "rows": 18173,
+      "labeled_rows": 18173,
+      "attack": 0,
+      "benign": 18173
+    },
+    {
+      "source_file": "cobaltstrike/cobaltstrike_txt_down.pcapng",
+      "source_type": "pcap",
+      "rows": 6500,
+      "labeled_rows": 6500,
+      "attack": 6500,
+      "benign": 0
+    },
+    {
+      "source_file": "cobaltstrike/cobaltstrike_txt_up.pcapng",
+      "source_type": "pcap",
+      "rows": 8500,
+      "labeled_rows": 8500,
+      "attack": 8500,
+      "benign": 0
+    },
+    {
+      "source_file": "det/det_a_up.pcapng",
+      "source_type": "pcap",
+      "rows": 15000,
+      "labeled_rows": 15000,
+      "attack": 15000,
+      "benign": 0
     },
     {
       "source_file": "dns2tcp_key_down.pcapng",
@@ -59,54 +205,198 @@
       "benign": 0
     },
     {
+      "source_file": "dns_shell/dnsshell_txt_down.pcapng",
+      "source_type": "pcap",
+      "rows": 1500,
+      "labeled_rows": 1500,
+      "attack": 1500,
+      "benign": 0
+    },
+    {
+      "source_file": "dns_shell/dnsshell_txt_up.pcapng",
+      "source_type": "pcap",
+      "rows": 13500,
+      "labeled_rows": 13500,
+      "attack": 13500,
+      "benign": 0
+    },
+    {
+      "source_file": "dnscat2/dnscat_aaaa_down.pcapng",
+      "source_type": "pcap",
+      "rows": 8500,
+      "labeled_rows": 8500,
+      "attack": 8500,
+      "benign": 0
+    },
+    {
+      "source_file": "dnscat2/dnscat_aaaa_up.pcapng",
+      "source_type": "pcap",
+      "rows": 6500,
+      "labeled_rows": 6500,
+      "attack": 6500,
+      "benign": 0
+    },
+    {
+      "source_file": "dnsexfiltrator_modified_txt_up.pcap",
+      "source_type": "pcap",
+      "rows": 74983,
+      "labeled_rows": 74983,
+      "attack": 74983,
+      "benign": 0
+    },
+    {
       "source_file": "dnsexfiltrator_txt_up.pcap",
       "source_type": "pcap",
       "rows": 2000,
       "labeled_rows": 2000,
       "attack": 2000,
       "benign": 0
+    },
+    {
+      "source_file": "dnspot.pcap",
+      "source_type": "pcap",
+      "rows": 26687,
+      "labeled_rows": 26687,
+      "attack": 26687,
+      "benign": 0
+    },
+    {
+      "source_file": "iodine/iodine128_private_down.pcapng",
+      "source_type": "pcap",
+      "rows": 2000,
+      "labeled_rows": 2000,
+      "attack": 2000,
+      "benign": 0
+    },
+    {
+      "source_file": "iodine/iodine128_private_up.pcapng",
+      "source_type": "pcap",
+      "rows": 4500,
+      "labeled_rows": 4500,
+      "attack": 4500,
+      "benign": 0
+    },
+    {
+      "source_file": "iodine/iodine32_private_down.pcapng",
+      "source_type": "pcap",
+      "rows": 2000,
+      "labeled_rows": 2000,
+      "attack": 2000,
+      "benign": 0
+    },
+    {
+      "source_file": "iodine/iodine32_private_up.pcapng",
+      "source_type": "pcap",
+      "rows": 3500,
+      "labeled_rows": 3500,
+      "attack": 3500,
+      "benign": 0
+    },
+    {
+      "source_file": "iodine/iodine64_private_down.pcapng",
+      "source_type": "pcap",
+      "rows": 1000,
+      "labeled_rows": 1000,
+      "attack": 1000,
+      "benign": 0
+    },
+    {
+      "source_file": "iodine/iodine64_private_up.pcapng",
+      "source_type": "pcap",
+      "rows": 2000,
+      "labeled_rows": 2000,
+      "attack": 2000,
+      "benign": 0
+    },
+    {
+      "source_file": "normal_00000_20230805150331.pcap",
+      "source_type": "pcap",
+      "rows": 15000,
+      "labeled_rows": 15000,
+      "attack": 0,
+      "benign": 15000
+    },
+    {
+      "source_file": "normal_00001_20230805152732.pcap",
+      "source_type": "pcap",
+      "rows": 15000,
+      "labeled_rows": 15000,
+      "attack": 0,
+      "benign": 15000
+    },
+    {
+      "source_file": "normal_00002_20230805155315.pcap",
+      "source_type": "pcap",
+      "rows": 15000,
+      "labeled_rows": 15000,
+      "attack": 0,
+      "benign": 15000
+    },
+    {
+      "source_file": "normal_00003_20230805162300.pcap",
+      "source_type": "pcap",
+      "rows": 15000,
+      "labeled_rows": 15000,
+      "attack": 0,
+      "benign": 15000
+    },
+    {
+      "source_file": "ozymandns/ozymandns_txt_down.pcapng",
+      "source_type": "pcap",
+      "rows": 2000,
+      "labeled_rows": 2000,
+      "attack": 2000,
+      "benign": 0
+    },
+    {
+      "source_file": "ozymandns/ozymandns_txt_up.pcapng",
+      "source_type": "pcap",
+      "rows": 13000,
+      "labeled_rows": 13000,
+      "attack": 13000,
+      "benign": 0
     }
   ],
   "duplicates": {
-    "distinct_feature_vectors": 4778,
-    "rows_in_duplicated_vectors": 14922,
-    "duplicated_share": 0.8132,
-    "vectors_shared_across_sources": 119,
+    "distinct_feature_vectors": 100328,
+    "rows_in_duplicated_vectors": 312670,
+    "duplicated_share": 0.8228,
+    "vectors_shared_across_sources": 4137,
     "exact_duplicate_queries": 19,
     "largest_groups": [
       {
         "dup_key": "ddde4a42f608cd4b",
-        "rows": 306
+        "rows": 1358
       },
       {
-        "dup_key": "2c49713667f4d186",
-        "rows": 248
+        "dup_key": "57255651703a9adb",
+        "rows": 1240
       },
       {
-        "dup_key": "68789cc674d10059",
-        "rows": 243
+        "dup_key": "85afddf7cc059264",
+        "rows": 1184
       },
       {
-        "dup_key": "d05274f0f6d3bf4d",
-        "rows": 230
+        "dup_key": "260d96bad960a02a",
+        "rows": 1157
       },
       {
-        "dup_key": "e1febadd029d6a87",
-        "rows": 220
+        "dup_key": "3c8d05c37e461203",
+        "rows": 1036
       }
     ]
   },
   "labels": {
-    "labeled_rows": 18349,
+    "labeled_rows": 380004,
     "unlabeled_rows": 0,
-    "attack": 10000,
-    "benign": 8349,
-    "conflicting_vectors": 0,
-    "rows_in_conflicting_vectors": 0
+    "attack": 201670,
+    "benign": 178334,
+    "conflicting_vectors": 2,
+    "rows_in_conflicting_vectors": 172
   },
   "schema": {
     "pcap": {
-      "rows": 18349,
+      "rows": 380004,
       "missing_features": [],
       "constant_features": {
         "answer_count": 0.0
@@ -115,23 +405,25 @@
   },
   "missing_values": {},
   "cleaning": {
-    "input_rows": 18353,
-    "kept_rows": 18349,
+    "input_rows": 380008,
+    "kept_rows": 380004,
     "rejected_rows": 0,
     "rejected_by_reason": {},
     "exact_packet_copies_dropped": 4,
     "normalised_values": {},
     "flags": {
       "non_hostname_chars": {
-        "rows": 3100,
+        "rows": 8740,
         "by_label": {
-          "1": 3100
+          "0": 12,
+          "1": 8728
         }
       },
       "infra_query": {
-        "rows": 461,
+        "rows": 469,
         "by_label": {
-          "0": 461
+          "0": 463,
+          "1": 6
         }
       },
       "unparsed_timestamp": {
@@ -145,10 +437,11 @@
       "drop_exact_packet_copies": true
     },
     "skipped_duplicate_inputs": [],
-    "rejected_file": "/mnt/d/year-4/capstone/Capstone/data/processed/rejected_rows.json"
+    "rejected_file": "/mnt/c/Programming-CTF/Capstone/data/processed/rejected_rows.json"
   },
   "warnings": [
-    "81% of rows repeat another row's exact feature vector (4778 distinct of 18349) \u2014 split by feature vector, not by row.",
+    "82% of rows repeat another row's exact feature vector (100328 distinct of 380004) \u2014 split by feature vector, not by row.",
+    "2 feature vector(s) appear with both labels (172 rows) \u2014 Path A drops them before training.",
     "Every labeled source file holds only one class \u2014 the source decides the label, so capture differences can become a shortcut for the model.",
     "'answer_count' is 0 in every row \u2014 it carries no information."
   ]

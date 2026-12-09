@@ -36,8 +36,6 @@
   .w-head .tools span:hover{color:#fff}
   .assigned{font-size:12.5px;color:var(--muted);padding:2px 0 10px}
   .assigned b{color:#e7eaf2;font-weight:600}
-  .assigned a{color:var(--cyan);text-decoration:none;cursor:pointer}
-  .assigned a.on{color:var(--green);font-weight:600}
   .w-body{height:300px;display:flex;align-items:center;justify-content:center}
   .w-legend{display:flex;justify-content:center;gap:18px;font-size:12px;color:var(--text);padding-top:6px}
   .w-legend .li{display:flex;align-items:center;gap:6px}
@@ -196,21 +194,25 @@
 </style>
 <link rel="stylesheet" href="/static/css/shell.css">
 <link rel="stylesheet" href="/static/css/soc-workbench.css">
+<link rel="stylesheet" href="/static/css/soc-ambient-bg.css">
 </head>
-<body>
+<body class="soc-ambient-page">
+<div class="soc-ambient-background" aria-hidden="true"><canvas id="soc-ambient-canvas" data-soc-ambient-canvas></canvas></div>
 
 <div id="app-chrome">
   <main class="main"><div id="root" style="flex:1;display:flex;flex-direction:column"></div></main>
 </div>
 
 <script src="/static/js/chrome.js"></script>
+<script src="/static/js/soc-ambient-bg.js"></script>
 <script>
 "use strict";
 SOC.mount({active:"alerts"});
 document.body.classList.add("soc-workbench", "soc-alerts");
 /* ════════════════════════════════════════════════════════════
    Alerts — React 18 single-page app (FortiSOAR-style module)
-   Data source: GET /api/state (feed) + POST /api/alerts/{fp}/* (persistent mgmt).
+   Data source: GET /api/state (overview), paged GET /api/alerts, and
+   POST /api/alerts/{fp}/* (persistent management).
    The server-side fingerprint (fp) is the stable alert key.
    ════════════════════════════════════════════════════════════ */
 const { useState, useEffect, useMemo, useCallback, useRef } = React;
@@ -254,7 +256,7 @@ const COLUMNS = [
   ["id","ID"],["weight","Priority Weight"],["severity","Severity"],["assigned","Assigned To"],
   ["name","Name"],["source","Source"],["type","Type"],["status","Status"],["escalated","Escalated"],
   ["verdict","Verdict"],
-  ["adate","Assigned Date"],["ack","Ack SLA"],["resp","Response SLA"],["cdate","Created On"],
+  ["adate","Assigned Date"],["ack","Ack SLA"],["resp","Response SLA"],["edate","Event Time"],["cdate","Created On"],
 ];
 const VERDICTS = [
   ["true_positive","True positive"],["benign_positive","Benign positive (expected activity)"],
@@ -324,11 +326,12 @@ function enrich(f){
   const ds = fmtDate(f.time);
   const mgmt = f.management || null;
   // Persisted vs derived status: prefer management, fall back to Week-5 derivation
-  const derivedStatus = f.is_new ? "Open" : sev === "High" ? "Investigating" : "Closed";
+  const urgent = sev === "High" || sev === "Critical";
+  const derivedStatus = f.is_new ? "Open" : urgent ? "Investigating" : "Closed";
   const status = mgmt ? mgmt.status : derivedStatus;
   const persisted = !!mgmt;
   const escalated = mgmt ? (mgmt.escalated ? "Yes" : "No")
-                         : (f.is_new && sev === "High" ? "Yes" : "No");
+                         : (f.is_new && urgent ? "Yes" : "No");
   const assigned = mgmt && mgmt.assigned_to ? mgmt.assigned_to : "—";
   const adate = mgmt && mgmt.assigned_at ? fmtDate(mgmt.assigned_at) : (mgmt ? "—" : ds);
   const open = status === "Open" || status === "Acknowledged" || status === "Investigating" || status === "Escalated";
@@ -336,14 +339,14 @@ function enrich(f){
     fp: f.fp,
     id: f.fp ? f.fp.slice(0, 8) : "—",
     pipeline_id: f.id,
-    weight: (sev === "High" ? 8 : sev === "Medium" ? 5 : 2) + (f.is_new ? 1 : 0),
+    weight: (sev === "Critical" ? 10 : sev === "High" ? 8 : sev === "Medium" ? 5 : 2) + (f.is_new ? 1 : 0),
     severity: sev,
     assigned,
     name: f.rule || "—", source: f.source || "DNS Detection Pipeline",
     type: alertType(f.rule), status, persisted,
-    escalated, adate, cdate: ds,
+    escalated, adate, cdate: ds, edate: SOC.fmtStamp(f.event_time || f.time),
     ack: !persisted && open ? "Awaiting Action" : persisted && mgmt.acknowledged_at ? "Met" : (open ? "Awaiting Action" : "Met"),
-    resp: open && sev === "High" ? "Awaiting Action" : open ? "In Progress" : "Met",
+    resp: open && urgent ? "Awaiting Action" : open ? "In Progress" : "Met",
     client: f.client, domain: f.domain, description: f.description,
     tactics: f.tactics || [], techniques: f.techniques || [],
     details: f.details || {},
@@ -414,10 +417,13 @@ function TypeBars({alerts}){
   const [scope, setScope] = useState("all");
   const entries = useMemo(()=>{
     const types = {};
+    // Same population as the severity chart: every open (Open/Acknowledged/Investigating/Escalated),
+    // unsuppressed alert. "Open" = not yet picked up; everything else open counts as in progress.
     for (const a of scoped(alerts, scope)){
+      if (!a.is_open || a.suppressed) continue;
       const t = types[a.type] ??= {open:0, inv:0};
       if (a.status === "Open") t.open++;
-      else if (a.status === "Investigating") t.inv++;
+      else t.inv++;
     }
     return Object.entries(types).sort((x,y)=>(y[1].open+y[1].inv)-(x[1].open+x[1].inv));
   }, [alerts, scope]);
@@ -431,7 +437,7 @@ function TypeBars({alerts}){
     <div class="w-head">Alerts by type</div>
     <${AssignedTo} scope=${scope} setScope=${setScope}/>
     <div class="w-body">
-      <svg viewBox=${`0 0 ${w} ${h}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Open and investigating alerts by detection type">
+      <svg viewBox=${`0 0 ${w} ${h}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Open and in-progress alerts by detection type">
         ${Array.from({length:ticks+1}, (_,i)=>{
           const v = Math.round(i*xmax/ticks), gx = X(v);
           return html`<g key=${i}><line x1=${gx} x2=${gx} y1=${padT} y2=${h-padB} class="gridline"/>
@@ -449,7 +455,7 @@ function TypeBars({alerts}){
     </div>
     <div class="w-legend">
       <span class="li"><span class="sw" style=${{background:COLORS.blue}}/>Open</span>
-      <span class="li"><span class="sw" style=${{background:COLORS.orange}}/>Investigating</span>
+      <span class="li"><span class="sw" style=${{background:COLORS.orange}}/>In progress</span>
     </div>
   </div>`;
 }
@@ -563,6 +569,7 @@ function Drawer({alert, analysts, model, onClose, onAction, onOpen, onSuppress, 
       + (alert.mgmt?.verdict_approved_by ? " (approved by " + alert.mgmt.verdict_approved_by + ")" : "")],
     ["Triage case", alert.mgmt?.case_key ? html`<a href="/triage" style=${{color:"var(--cyan)"}}>${alert.mgmt.case_key}</a>` : "—"],
     ["Suppressed", alert.suppressed ? "Yes (" + alert.suppressed + "), hidden from the default view" : "No"],
+    ["Event Time", alert.edate],
     ["Created On", alert.cdate],
     ["Description", alert.description || "—"],
   ];
@@ -577,7 +584,7 @@ function Drawer({alert, analysts, model, onClose, onAction, onOpen, onSuppress, 
 
   const nextOpts = TRANSITIONS[alert.status] || [];
   return html`<div class="drawer">
-    <div class="d-head">⚠ Alert ${alert.id}
+    <div class="d-head">⚠ Alert #${alert.id}
       <span class="x" onClick=${onClose}>✕</span></div>
     <div class="drawer-tabs" role="tablist">
       ${TABS.map(([k,l])=>html`<div key=${k} role="tab" tabIndex="0" aria-selected=${tab===k}
@@ -798,6 +805,13 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
     return ()=>{ document.removeEventListener("click", close); document.removeEventListener("keydown", onKey); };
   }, [menu]);
 
+  // Time range picker (shared with Event explorer). Changing it re-fetches the feed for that range.
+  const tpRef = useRef(null);
+  useEffect(()=>{
+    const tp = SOC.timePicker(tpRef.current, ()=>{ setPage(1); refresh(); });
+    return tp.destroy;
+  }, [refresh]);
+
   const suppressedCount = useMemo(()=>alerts.filter(a=>a.suppressed).length, [alerts]);
   const list = useMemo(()=>{
     let l = alerts.filter(a =>
@@ -870,7 +884,7 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
   return html`<${React.Fragment}>
     <div class="gridbar">
       <span class="items">${list.length} Item${list.length === 1 ? "" : "s"}</span>
-      <button class="iconbtn" type="button" aria-label="Refresh alerts" onClick=${refresh}>⟳</button>
+      <div ref=${tpRef}></div>
       <button class="btn exec" type="button" disabled=${!checked.size} onClick=${()=>setBulkOpen(true)}>⚙ Execute ▾</button>
       ${checked.size ? html`<span class="selinfo">${checked.size} selected</span>` : null}
       <label class="tgl">Assignment
@@ -912,7 +926,7 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
           ${rows.map(a=>html`<tr key=${a.fp} class=${checked.has(a.fp)?"checked":""} onClick=${()=>setDetail(a.fp)}>
             <td onClick=${e=>e.stopPropagation()}><input type="checkbox" class="cb"
               checked=${checked.has(a.fp)} onChange=${()=>toggleRow(a.fp)}/></td>
-            <td class="num" title=${a.fp}>${a.id}</td>
+            <td class="num" title=${"Fingerprint " + (a.fp || "—")}>${a.id}</td>
             <td class="num">${a.weight}</td>
             <td><${Chip} val=${a.severity} cls=${"sev-"+a.severity}/></td>
             <td><span class="assg">${a.assigned}</span></td>
@@ -925,6 +939,7 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
             <td class="num">${a.adate}</td>
             <td><${SlaChip} v=${a.ack}/></td>
             <td><${SlaChip} v=${a.resp}/></td>
+            <td class="num">${a.edate}</td>
             <td class="num">${a.cdate}</td>
             <td onClick=${e=>{ e.stopPropagation();
               const r = e.currentTarget.getBoundingClientRect();
@@ -934,7 +949,7 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
           </tr>`)}
         </tbody>
       </table>
-      ${rows.length ? null : html`<div class="empty">No alerts match the current filters.</div>`}
+      ${rows.length ? null : html`<div class="empty">No alerts in ${SOC.timeRange.label()} match the current filters. Try a wider time range.</div>`}
     </div>
 
     <div class="pager">
@@ -947,7 +962,7 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
 
     ${menu ? html`<div class="popmenu" style=${{left:menu.x+"px", top:menu.y+"px"}}
       onClick=${e=>e.stopPropagation()}>
-      <div class="head">Alert ${menu.alert.id}</div>
+      <div class="head">Alert #${menu.alert.id}</div>
       <button disabled=${menu.alert.mgmt?.acknowledged_at} onClick=${()=>rowAction(menu.fp,"acknowledge")}>Acknowledge</button>
       <button disabled=${!canTransition(menu.alert.status,"Investigating")} onClick=${()=>rowAction(menu.fp,"status",{status:"Investigating"})}>Start investigation</button>
       <button onClick=${()=>{ setDetail(menu.fp); setMenu(null); }}>Add note…</button>
@@ -989,7 +1004,7 @@ function useApiStateWithRefresh(){
   const forceRef = useRef(null);
   const refresh = useCallback(()=>forceRef.current?.(), []);
   useEffect(()=>{
-    const poll = SOC.pollState(s=>setState(validState(s)), 3000, setStatus);
+    const poll = SOC.pollState(s=>setState(validState(s)), 3000, setStatus, ()=>SOC.timeRange.query());
     forceRef.current = poll.forceTick;
     return poll.stop;
   }, []);
@@ -999,6 +1014,34 @@ function useApiStateWithRefresh(){
 function App(){
   const [state, refresh, status] = useApiStateWithRefresh();
   const [analysts, setAnalysts] = useState([]);
+  const rangeSelection = JSON.stringify(SOC.timeRange.get());
+  const [allFeed, setAllFeed] = useState(null);
+  const [loadingAll, setLoadingAll] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const refreshAlerts = useCallback(()=>{ setAllFeed(null); refresh(); }, [refresh]);
+
+  useEffect(()=>{ setAllFeed(null); setLoadError(""); }, [state?.totals?.generated, state?.mode, rangeSelection]);
+
+  async function loadAllAlerts(){
+    if (!state || loadingAll) return;
+    setLoadingAll(true); setLoadError("");
+    try {
+      const range = SOC.timeRange.query();
+      const suffix = range ? "&" + range.replace(/^\?/, "") : "";
+      const records = [];
+      let offset = 0, total = 0;
+      do {
+        const page = await apiGET(`/api/alerts?limit=500&offset=${offset}${suffix}`);
+        if (page.generated !== state.totals.generated || page.mode !== state.mode)
+          throw new Error("Alert data changed during loading. Try again.");
+        records.push(...(page.records || []));
+        total = page.total || 0;
+        offset = records.length;
+      } while (offset < total);
+      setAllFeed(records);
+    } catch(e){ setLoadError(e.message || "Could not load all alerts"); }
+    finally { setLoadingAll(false); }
+  }
 
   const [model, setModel] = useState(null);
   useEffect(()=>{
@@ -1009,9 +1052,16 @@ function App(){
   }, [state?.pipeline?.runs]);
 
   const alerts = useMemo(()=>{
-    const feed = state?.feed || [];
-    return feed.map(enrich);
-  }, [state]);
+    const feed = allFeed || state?.feed || [];
+    // Display ID: number alerts 1..N, oldest first (ties broken by fingerprint), so the number
+    // does not change when the table is sorted, filtered or paged. Actions still use the fingerprint.
+    const order = feed.map((f, i) => ({ f, i })).sort((x, y) =>
+      String(x.f.time || "").localeCompare(String(y.f.time || "")) || String(x.f.fp || "").localeCompare(String(y.f.fp || "")));
+    // Zero-padded to exactly the width of the alert count: 9 alerts → 1…9, 100 → 001…100, 1000 → 0001…1000.
+    const width = String(feed.length).length;
+    const seq = new Map(order.map((o, n) => [o.i, String(n + 1).padStart(width, "0")]));
+    return feed.map((f, i) => ({ ...enrich(f), id: seq.get(i) }));
+  }, [state, allFeed]);
 
   // In-flight guard (audit fix F3): a second click on the same action for the same alert is dropped
   // while the first request is running, and the drawer's buttons are disabled until it finishes.
@@ -1024,11 +1074,11 @@ function App(){
     try {
       const body = Object.assign({actor: currentActor()}, payload||{});
       await apiPOST(`/api/alerts/${encodeURIComponent(fp)}/${action}`, body);
-      refresh();
+      refreshAlerts();
     } finally {
       inFlight.current.delete(key); setBusyCount(n=>n-1);
     }
-  }, [refresh]);
+  }, [refreshAlerts]);
 
   const stateMessage = status.error ? (!navigator.onLine ? "Offline. " : "") +
       (state ? "Alert feed is stale since " + (status.lastSuccess?.toLocaleTimeString() || "last update") : "Could not load alerts")
@@ -1042,19 +1092,25 @@ function App(){
       <h1>Alert intelligence</h1><p>Review the current alert feed, investigate evidence, and record analyst decisions.</p>
       </div><a class="wb-link" href="/triage">Open triage ↗</a></div>
     <div class="wb-data-bar"><strong>${state.mode === "demo" ? "DEMO · SYNTHETIC ALERTS" : "LIVE ALERT FEED"}</strong>
-      <span>Current feed · up to 150 records${state.model_version ? " · model " + state.model_version : ""}</span>
+      <span>${allFeed ? "Complete alert set" : "Recent feed · up to 150 records"}${state.model_version ? " · model " + state.model_version : ""}</span>
       <span class=${"alerts-status"+(status.error?" bad":"")} role="status" aria-live="polite">${stateMessage}
         ${status.error ? html`<button class="btn" type="button" onClick=${refresh}>Retry</button>` : null}</span></div>
     <div class="wb-stats" aria-label="Alert feed summary">
-      <div class="wb-stat"><span>Feed records</span><strong>${alerts.length}</strong><small>Current bounded feed</small></div>
-      <div class="wb-stat"><span>High / critical</span><strong>${alerts.filter(a=>a.severity==="High"||a.severity==="Critical").length}</strong><small>Priority in current feed</small></div>
+      <div class="wb-stat"><span>All alerts</span><strong>${state.totals?.alerts || 0}</strong><small>${allFeed ? "Loaded below" : "Load all to browse"}</small></div>
+      <div class="wb-stat"><span>High / critical</span><strong>${(state.totals?.by_severity?.High || 0)+(state.totals?.by_severity?.Critical || 0)}</strong><small>Across all alerts</small></div>
       <div class="wb-stat"><span>Open workflow</span><strong>${alerts.filter(a=>a.is_open).length}</strong><small>Not closed or resolved</small></div>
+    </div>
+    <div class="wb-data-bar">
+      <span>${allFeed ? `Browsing ${alerts.length} alerts` : `Showing ${alerts.length} of ${state.feed_matched || 0} matching alerts`}</span>
+      ${!allFeed ? html`<button class="btn" type="button" disabled=${loadingAll} onClick=${loadAllAlerts}>${loadingAll ? "Loading…" : "Load all alerts"}</button>` : null}
+      <a class="wb-link" href="/events">Open event explorer ↗</a>
+      ${loadError ? html`<span role="alert">${loadError}</span>` : null}
     </div>
     <div class="widgets">
       <${WidgetBoundary} name="Severity chart"><${SeverityPie} alerts=${alerts}/><//>
       <${WidgetBoundary} name="Type chart"><${TypeBars} alerts=${alerts}/><//>
     </div>
-    <${WidgetBoundary} name="Alert table"><${AlertsGrid} alerts=${alerts} analysts=${analysts} model=${model} doAction=${doAction} refresh=${refresh} busy=${busyCount>0}/><//>
+    <${WidgetBoundary} name="Alert table"><${AlertsGrid} alerts=${alerts} analysts=${analysts} model=${model} doAction=${doAction} refresh=${refreshAlerts} busy=${busyCount>0}/><//>
   <//>`;
 }
 

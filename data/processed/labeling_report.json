@@ -1,12 +1,154 @@
 {
-  "rows": 18349,
-  "attack": 10000,
-  "benign": 8349,
+  "rows": 380004,
+  "attack": 201670,
+  "benign": 178334,
   "by_label_source": {
-    "provenance": 18349
+    "provenance": 380004
   },
   "labeling_functions_fired": {},
   "parents_with_attack_votes": {
+    "daumel.xyz": {
+      "queries": 76983,
+      "unique_subdomains": 48922,
+      "unique_ratio": 0.6355,
+      "information_chars": 1978149,
+      "long_encoded_share": 0.755,
+      "tunnel_record_share": 1.0,
+      "p95_length": 52.0,
+      "clients": 1,
+      "attack_votes": [
+        "high_information",
+        "long_encoded_labels",
+        "tunnel_record_types"
+      ],
+      "ordinary": false
+    },
+    "ggy666.tk": {
+      "queries": 26681,
+      "unique_subdomains": 26680,
+      "unique_ratio": 1.0,
+      "information_chars": 6429949,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 252.0,
+      "clients": 1,
+      "attack_votes": [
+        "many_unique_subdomains",
+        "high_information",
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "dnscat-aaaa.com": {
+      "queries": 15000,
+      "unique_subdomains": 15000,
+      "unique_ratio": 1.0,
+      "information_chars": 1686500,
+      "long_encoded_share": 0.4333,
+      "tunnel_record_share": 0.0,
+      "p95_length": 231.0,
+      "clients": 1,
+      "attack_votes": [
+        "many_unique_subdomains",
+        "high_information"
+      ],
+      "ordinary": false
+    },
+    "iodine-private.com": {
+      "queries": 15000,
+      "unique_subdomains": 15000,
+      "unique_ratio": 1.0,
+      "information_chars": 1798522,
+      "long_encoded_share": 0.6997,
+      "tunnel_record_share": 1.0,
+      "p95_length": 251.0,
+      "clients": 3,
+      "attack_votes": [
+        "many_unique_subdomains",
+        "high_information",
+        "long_encoded_labels",
+        "tunnel_record_types"
+      ],
+      "ordinary": false
+    },
+    "det-a.com": {
+      "queries": 15000,
+      "unique_subdomains": 14997,
+      "unique_ratio": 0.9998,
+      "information_chars": 842047,
+      "long_encoded_share": 0.9687,
+      "tunnel_record_share": 0.0,
+      "p95_length": 67.0,
+      "clients": 1,
+      "attack_votes": [
+        "many_unique_subdomains",
+        "high_information",
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "ozymandns-txt.com": {
+      "queries": 15000,
+      "unique_subdomains": 14996,
+      "unique_ratio": 0.9997,
+      "information_chars": 1795704,
+      "long_encoded_share": 0.5411,
+      "tunnel_record_share": 0.4535,
+      "p95_length": 223.0,
+      "clients": 1,
+      "attack_votes": [
+        "many_unique_subdomains",
+        "high_information",
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "dnsshell-txt.com": {
+      "queries": 15000,
+      "unique_subdomains": 14991,
+      "unique_ratio": 0.9994,
+      "information_chars": 949640,
+      "long_encoded_share": 0.0752,
+      "tunnel_record_share": 0.1,
+      "p95_length": 87.0,
+      "clients": 1,
+      "attack_votes": [
+        "many_unique_subdomains",
+        "high_information"
+      ],
+      "ordinary": false
+    },
+    "cobaltstrike-txt.com": {
+      "queries": 15000,
+      "unique_subdomains": 14840,
+      "unique_ratio": 0.9893,
+      "information_chars": 1757724,
+      "long_encoded_share": 0.5347,
+      "tunnel_record_share": 0.4332,
+      "p95_length": 220.0,
+      "clients": 1,
+      "attack_votes": [
+        "many_unique_subdomains",
+        "high_information",
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "cloudfront.net": {
+      "queries": 43638,
+      "unique_subdomains": 5438,
+      "unique_ratio": 0.1246,
+      "information_chars": 256868,
+      "long_encoded_share": 0.9689,
+      "tunnel_record_share": 0.0,
+      "p95_length": 65.0,
+      "clients": 3,
+      "attack_votes": [
+        "high_information",
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
     "dns2tcp-key.com": {
       "queries": 4000,
       "unique_subdomains": 4000,
@@ -39,19 +181,552 @@
       ],
       "ordinary": false
     },
-    "daumel.xyz": {
-      "queries": 2000,
-      "unique_subdomains": 1986,
-      "unique_ratio": 0.993,
-      "information_chars": 64892,
-      "long_encoded_share": 0.0,
-      "tunnel_record_share": 1.0,
-      "p95_length": 44.0,
+    "amazonaws.com": {
+      "queries": 1494,
+      "unique_subdomains": 286,
+      "unique_ratio": 0.1914,
+      "information_chars": 12793,
+      "long_encoded_share": 0.5549,
+      "tunnel_record_share": 0.0007,
+      "p95_length": 77.0,
+      "clients": 3,
+      "attack_votes": [
+        "high_information",
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "rackcdn.com": {
+      "queries": 408,
+      "unique_subdomains": 102,
+      "unique_ratio": 0.25,
+      "information_chars": 6224,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 73.0,
       "clients": 1,
       "attack_votes": [
-        "many_unique_subdomains",
         "high_information",
-        "tunnel_record_types"
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "gstatic.com": {
+      "queries": 737,
+      "unique_subdomains": 91,
+      "unique_ratio": 0.1235,
+      "information_chars": 4927,
+      "long_encoded_share": 0.9661,
+      "tunnel_record_share": 0.0014,
+      "p95_length": 72.0,
+      "clients": 3,
+      "attack_votes": [
+        "high_information",
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "greencompute.org": {
+      "queries": 280,
+      "unique_subdomains": 70,
+      "unique_ratio": 0.25,
+      "information_chars": 3161,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 63.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "azure.com": {
+      "queries": 336,
+      "unique_subdomains": 62,
+      "unique_ratio": 0.1845,
+      "information_chars": 3162,
+      "long_encoded_share": 0.7381,
+      "tunnel_record_share": 0.003,
+      "p95_length": 76.0,
+      "clients": 3,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "imrworldwide.com": {
+      "queries": 207,
+      "unique_subdomains": 52,
+      "unique_ratio": 0.2512,
+      "information_chars": 2247,
+      "long_encoded_share": 0.9855,
+      "tunnel_record_share": 0.0048,
+      "p95_length": 61.0,
+      "clients": 2,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "cloudshell.dev": {
+      "queries": 160,
+      "unique_subdomains": 40,
+      "unique_ratio": 0.25,
+      "information_chars": 1920,
+      "long_encoded_share": 0.875,
+      "tunnel_record_share": 0.0,
+      "p95_length": 63.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "duckdns.org": {
+      "queries": 195,
+      "unique_subdomains": 25,
+      "unique_ratio": 0.1282,
+      "information_chars": 1663,
+      "long_encoded_share": 0.9846,
+      "tunnel_record_share": 0.0051,
+      "p95_length": 109.0,
+      "clients": 2,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "akamaihd.net": {
+      "queries": 96,
+      "unique_subdomains": 24,
+      "unique_ratio": 0.25,
+      "information_chars": 1240,
+      "long_encoded_share": 0.9583,
+      "tunnel_record_share": 0.0104,
+      "p95_length": 71.0,
+      "clients": 3,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "online-metrix.net": {
+      "queries": 187,
+      "unique_subdomains": 24,
+      "unique_ratio": 0.1283,
+      "information_chars": 1337,
+      "long_encoded_share": 0.984,
+      "tunnel_record_share": 0.0053,
+      "p95_length": 76.0,
+      "clients": 2,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "lchongfu.com": {
+      "queries": 44,
+      "unique_subdomains": 11,
+      "unique_ratio": 0.25,
+      "information_chars": 706,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 90.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "dropbox.com": {
+      "queries": 36,
+      "unique_subdomains": 9,
+      "unique_ratio": 0.25,
+      "information_chars": 838,
+      "long_encoded_share": 0.5556,
+      "tunnel_record_share": 0.0278,
+      "p95_length": 164.0,
+      "clients": 3,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "seondnsresolve.com": {
+      "queries": 36,
+      "unique_subdomains": 9,
+      "unique_ratio": 0.25,
+      "information_chars": 524,
+      "long_encoded_share": 0.7778,
+      "tunnel_record_share": 0.0,
+      "p95_length": 82.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "brightspace.com": {
+      "queries": 64,
+      "unique_subdomains": 8,
+      "unique_ratio": 0.125,
+      "information_chars": 426,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 70.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "a4h9uploading.com": {
+      "queries": 32,
+      "unique_subdomains": 7,
+      "unique_ratio": 0.2188,
+      "information_chars": 737,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 131.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "ghak.com": {
+      "queries": 48,
+      "unique_subdomains": 6,
+      "unique_ratio": 0.125,
+      "information_chars": 757,
+      "long_encoded_share": 0.6667,
+      "tunnel_record_share": 0.0,
+      "p95_length": 150.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "hsbc.com": {
+      "queries": 24,
+      "unique_subdomains": 5,
+      "unique_ratio": 0.2083,
+      "information_chars": 231,
+      "long_encoded_share": 0.6667,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "arenadaemon.com": {
+      "queries": 20,
+      "unique_subdomains": 5,
+      "unique_ratio": 0.25,
+      "information_chars": 391,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 95.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "dsintlc.net": {
+      "queries": 20,
+      "unique_subdomains": 5,
+      "unique_ratio": 0.25,
+      "information_chars": 415,
+      "long_encoded_share": 0.6,
+      "tunnel_record_share": 0.0,
+      "p95_length": 95.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "sinkdns.org": {
+      "queries": 20,
+      "unique_subdomains": 5,
+      "unique_ratio": 0.25,
+      "information_chars": 624,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 150.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "ondemand.com": {
+      "queries": 16,
+      "unique_subdomains": 4,
+      "unique_ratio": 0.25,
+      "information_chars": 224,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 72.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "dynapis.info": {
+      "queries": 16,
+      "unique_subdomains": 4,
+      "unique_ratio": 0.25,
+      "information_chars": 252,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 76.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "npostreaming.nl": {
+      "queries": 12,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.25,
+      "information_chars": 168,
+      "long_encoded_share": 0.6667,
+      "tunnel_record_share": 0.0,
+      "p95_length": 72.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "mybluemix.net": {
+      "queries": 12,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.25,
+      "information_chars": 150,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 64.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "bodydesign.com.au": {
+      "queries": 24,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.125,
+      "information_chars": 165,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 73.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "chaeru.com": {
+      "queries": 24,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.125,
+      "information_chars": 189,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 74.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "appdomain.cloud": {
+      "queries": 13,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.2308,
+      "information_chars": 236,
+      "long_encoded_share": 0.9231,
+      "tunnel_record_share": 0.0,
+      "p95_length": 95.0,
+      "clients": 2,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "sptrailers.com": {
+      "queries": 24,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.125,
+      "information_chars": 137,
+      "long_encoded_share": 0.6667,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "samanthagerrit.com": {
+      "queries": 12,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.25,
+      "information_chars": 195,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 87.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "sophosxl.net": {
+      "queries": 12,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.25,
+      "information_chars": 198,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 79.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "taurusbooks.com": {
+      "queries": 12,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.25,
+      "information_chars": 374,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 178.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "withyourface.com": {
+      "queries": 24,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.125,
+      "information_chars": 299,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 119.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "qualtrics.com": {
+      "queries": 11,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.2727,
+      "information_chars": 98,
+      "long_encoded_share": 0.7273,
+      "tunnel_record_share": 0.0909,
+      "p95_length": 62.0,
+      "clients": 2,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "kunlunpi.com": {
+      "queries": 24,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.125,
+      "information_chars": 176,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 72.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "besthouses.info": {
+      "queries": 12,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.25,
+      "information_chars": 135,
+      "long_encoded_share": 0.6667,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "amazonaws.com.cn": {
+      "queries": 7,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.4286,
+      "information_chars": 127,
+      "long_encoded_share": 0.7143,
+      "tunnel_record_share": 0.0,
+      "p95_length": 85.0,
+      "clients": 2,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "intercom.io": {
+      "queries": 15,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.2,
+      "information_chars": 78,
+      "long_encoded_share": 0.5333,
+      "tunnel_record_share": 0.0667,
+      "p95_length": 81.0,
+      "clients": 2,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "onedrive-live.co.uk": {
+      "queries": 12,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.25,
+      "information_chars": 286,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 126.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "usaadbfeedback.com": {
+      "queries": 24,
+      "unique_subdomains": 3,
+      "unique_ratio": 0.125,
+      "information_chars": 166,
+      "long_encoded_share": 1.0,
+      "tunnel_record_share": 0.0,
+      "p95_length": 81.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
       ],
       "ordinary": false
     }

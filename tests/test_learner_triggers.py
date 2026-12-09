@@ -194,6 +194,49 @@ def test_verdicts_49_do_not_fire_50_do(lab):
     assert st["trained_count"] == 50 and st["trained_until"] is not None
 
 
+def test_failed_verdict_export_retries_without_training_cooldown(lab):
+    lr = lab.learner()
+    lr.startup()
+    lab.add_verdicts(50)
+    lab.monkeypatch.setenv("SOC_EXPORT_CMD", f"{sys.executable} -c 'import sys;sys.exit(1)'")
+    assert lr.poll() == "export_deferred"
+    assert lab.state()["cooldown_until"] is None
+    assert lab.state()["run_starts"] == []
+    assert lab.calls_made() == []
+    lab.monkeypatch.setenv("SOC_EXPORT_CMD", f"{sys.executable} -c pass")
+    assert lr.poll() == "export_retry_wait"
+    lab.t += 301
+    assert lr.poll() == "ready"
+
+
+def test_startup_releases_old_export_failure_cooldown(lab):
+    lr = lab.learner()
+    lr.startup()
+    started = lab.t - 20
+    finished = lab.t - 10
+    lr.state["last_run"] = {"run": "old_export", "trigger": "verdicts", "started_at": started,
+                            "finished_at": finished, "exit": 1, "outcome": "export_failed"}
+    lr.state["run_starts"] = [started]
+    lr.state["cooldown_until"] = finished + lr.cooldown_s()
+    lr.save_state()
+    restarted = lab.learner()
+    restarted.startup()
+    assert restarted.state["cooldown_until"] is None
+    assert restarted.state["run_starts"] == []
+
+
+def test_export_with_too_few_usable_rows_waits_without_training(lab):
+    lr = lab.learner()
+    lr.startup()
+    lab.add_verdicts(50)
+    lab.monkeypatch.delenv("SOC_EXPORT_CMD")
+    lr.run_logged = lambda *args, **kwargs: 0
+    assert lr.poll() == "export_deferred"
+    assert lr.state["cooldown_until"] is None
+    assert lr.state["run_starts"] == []
+    assert "only 0 usable feedback rows" in lab.log_rows()[-1]["reason"]
+
+
 def test_unsettled_empty_demo_and_old_verdicts_are_not_counted(lab):
     recs = {
         "a": {"verdict": "true_positive", "verdict_at": T.iso(lab.t - 3600 * 2)},     # counted

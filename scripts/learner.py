@@ -295,6 +295,17 @@ class Learner:
         if fresh:
             self.seed_state()
         lr = self.state.get("last_run") or {}
+        # An export failure happened before training began. Older versions counted it as a
+        # training run and imposed the full cooldown; release only that exact stale hold.
+        if lr.get("outcome") == "export_failed" and lr.get("finished_at") is not None:
+            expected = lr["finished_at"] + self.cooldown_s()
+            if self.state.get("cooldown_until") == expected:
+                self.state["cooldown_until"] = None
+                self.state["run_starts"] = [t for t in self.state.get("run_starts", [])
+                                            if t != lr.get("started_at")]
+                self.log("export_retry_enabled", decision="retry_pending", trigger=lr.get("trigger"),
+                         run=lr.get("run"), reason="previous verdict export failed before training started")
+                self.save_state()
         if lr.get("started_at") and not lr.get("finished_at") and not lock_busy(self.lock_path):
             now = self.now()
             lr.update(finished_at=now, exit=None, outcome="aborted")
@@ -391,6 +402,14 @@ class Learner:
             return check_allowed(shlex.split(override))
         return check_allowed([self.cfg["_python"], str(ROOT / "scripts/export_feedback_labels.py"),
                               "--url", self.cfg["triggers"]["verdicts"]["export_url"]])
+
+    def usable_feedback_count(self):
+        path = soc_config.rpath(self.cfg["triggers"]["verdicts"]["feedback_file"])
+        try:
+            rows = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return 0
+        return len(rows) if isinstance(rows, list) else 0
 
     def part_b_cmd(self, run, seeds):
         override = os.environ.get("SOC_PART_B_CMD")
@@ -534,24 +553,44 @@ class Learner:
             return None
         try:
             auto = self.auto_promote and self.weekly_auto_ok(now)
+            h0 = hash_models_all(self.guard_dirs)
+            logf = self.train_log(run)
+            if kind == "verdicts":
+                rc = self.run_logged(self.export_cmd(), python_env(self.cfg), logf)
+                if rc != 0 and not self.stop:
+                    st["last_export_failure_at"] = self.now()
+                    st["export_retry_after"] = self.now() + float(
+                        self.cfg["triggers"]["verdicts"].get("export_retry_seconds", 300))
+                    self.log("export_deferred", decision="retry_pending", trigger=trigger, run=run, exit=rc,
+                             reason="feedback export failed before training; will retry on the next poll",
+                             log=str(logf))
+                    self.save_state()
+                    return "export_deferred"
+                if self.stop:
+                    return "aborted"
+                if not os.environ.get("SOC_EXPORT_CMD"):
+                    usable = self.usable_feedback_count()
+                    minimum = int(self.cfg["triggers"]["verdicts"]["min_new_verdicts"])
+                    if usable < minimum:
+                        st["export_retry_after"] = self.now() + float(
+                            self.cfg["triggers"]["verdicts"].get("export_retry_seconds", 300))
+                        self.log("export_deferred", decision="retry_pending", trigger=trigger, run=run,
+                                 reason=f"only {usable} usable feedback rows after export; need {minimum}",
+                                 log=str(logf))
+                        self.save_state()
+                        return "export_deferred"
+                st["export_retry_after"] = None
             st["last_run"] = {"run": run, "trigger": trigger, "started_at": now, "finished_at": None,
                               "exit": None, "outcome": None}
             st["run_starts"].append(now)
             self.save_state()
             if trigger == "drift":
                 st["drift"]["armed"] = False                   # edge-triggered: fire once per real run
-            h0 = hash_models_all(self.guard_dirs)
-            logf = self.train_log(run)
             self.log("run_started", decision="training", trigger=trigger, run=run, inputs=inputs,
                      auto_promote=auto, log=str(logf),
                      reason=None if auto or not self.auto_promote else "weekly auto-promote limit reached")
             env = self.train_env(run, kind, auto)
             rc = None
-            if kind == "verdicts":
-                rc = self.run_logged(self.export_cmd(), python_env(self.cfg), logf)
-                if rc != 0 and not self.stop:
-                    return self.finish(run, trigger, rc, "export_failed", None, h0, inputs, caps, verds, auto,
-                                       reason="export_feedback_labels.py failed (is the dashboard up?)")
             if not self.stop:
                 rc = self.run_logged(self.train_cmd(kind, trigger, run), env, logf, lockf.fileno())
             if self.stop:
@@ -703,6 +742,11 @@ class Learner:
                           reason="cooldown", cooldown_until=T.iso(cu))
             self.save_state()
             return "cooldown"
+        retry_at = st.get("export_retry_after")
+        needs_export = trigger == "verdicts" or (trigger == "drift" and not caps and bool(verds))
+        if needs_export and retry_at and now < retry_at:
+            self.save_state()
+            return "export_retry_wait"
         day = [t for t in st.get("run_starts", []) if now - t < 86400]
         if len(day) >= int(self.cfg["max_runs_per_day"]):
             self.log_once(f"action_limit:{trigger}:{min(day)}", event="skipped", decision="skipped",

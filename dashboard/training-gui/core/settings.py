@@ -1,4 +1,7 @@
 """Central settings. Override any of these with environment variables."""
+import hashlib
+import hmac
+import json
 import os
 import sys
 from pathlib import Path
@@ -31,6 +34,48 @@ ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "")
 def admin_token_configured():
     """Keep missing and widely documented placeholder credentials disabled."""
     return bool(ADMIN_TOKEN) and ADMIN_TOKEN == ADMIN_TOKEN.strip() and ADMIN_TOKEN.casefold() not in {"admin", "change-me"}
+
+
+# Opt-in for deployments behind the SOC gateway. Use the same access-token hashes
+# that the gateway checks at login; plaintext token copies are not required.
+ALLOW_ANALYST_TOKENS = os.getenv("TRAINING_ALLOW_ANALYST_TOKENS", "").strip().lower() in {"1", "true", "yes", "on"}
+GATEWAY_CREDENTIALS_FILE = Path(os.getenv(
+    "GATEWAY_CREDENTIALS_FILE", ROOT.parent / "data" / "gateway-password-credentials.json"))
+
+
+def _analyst_token_hashes():
+    """Read the gateway's current token hashes so credential rotation takes effect immediately."""
+    if not ALLOW_ANALYST_TOKENS:
+        return []
+    try:
+        records = json.loads(GATEWAY_CREDENTIALS_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(records, list):
+        return []
+    return [bytes.fromhex(record["token_sha256"])
+            for record in records
+            if isinstance(record, dict)
+            and isinstance(record.get("token_sha256"), str)
+            and len(record["token_sha256"]) == 64
+            and all(c in "0123456789abcdefABCDEF" for c in record["token_sha256"])]
+
+
+def admin_access_enabled():
+    """True when the training admin API will accept any token at all."""
+    return admin_token_configured() or bool(_analyst_token_hashes())
+
+
+def verify_admin_token(token):
+    """Accept the configured ADMIN_TOKEN, or (when opted in) any analyst's access token."""
+    if not token:
+        return False
+    if admin_token_configured() and hmac.compare_digest(token, ADMIN_TOKEN):
+        return True
+    if len(token) < 32 or len(token) > 256:
+        return False
+    digest = hashlib.sha256(token.encode("utf-8")).digest()
+    return any(hmac.compare_digest(digest, expected) for expected in _analyst_token_hashes())
 
 # Directory the training command runs in (set to your Capstone repo for real training).
 DEFAULT_PROJECT_DIR = PROJECT_ROOT if MODE == "capstone" else ROOT

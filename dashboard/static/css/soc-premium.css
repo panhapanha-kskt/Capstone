@@ -18,6 +18,20 @@ body.soc-overview {
   display: flex; justify-content: space-between; align-items: end; gap: 28px;
   padding: 32px 4px 24px; border-bottom: 1px solid var(--border);
 }
+/* The simulation is contained in the overview hero. Foreground links retain their hit targets. */
+.soc-overview .soc-hero {
+  position: relative; isolation: isolate; overflow: hidden;
+  min-height: 190px;
+}
+.soc-overview .soc-hero > :not(.soc-defense-canvas) { position: relative; z-index: 1; }
+.soc-overview .soc-defense-canvas {
+  position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%;
+  display: block; pointer-events: none;
+}
+.soc-overview .soc-hero::after {
+  content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background: linear-gradient(90deg, #0c1421ed 0%, #0c1421ca 36%, #0c142166 72%, #0c1421b3 100%);
+}
 .soc-eyebrow { color: var(--cyan); font-size: 10px; font-weight: 700; letter-spacing: .17em; }
 .soc-live-mark { display: inline-block; width: 7px; height: 7px; margin-right: 8px;
   border-radius: 50%; background: currentColor; box-shadow: 0 0 0 3px #5bd8e822; }
@@ -87,6 +101,8 @@ body.soc-overview {
 @media (max-width: 760px) {
   .soc-overview .main { padding: 0 14px 16px; }
   .soc-hero { display: block; padding-top: 24px; }
+  .soc-overview .soc-hero { min-height: 180px; }
+  .soc-overview .soc-hero::after { background: linear-gradient(90deg, #0c1421ed, #0c1421bd 75%, #0c1421a8); }
   .soc-hero-actions { margin-top: 18px; }
   .soc-spotlight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .soc-overview .sum-item { flex: 1 1 125px; }

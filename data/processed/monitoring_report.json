@@ -1,25 +1,24 @@
 {
-  "live_input": "D:\\year-4\\capstone\\Capstone\\data\\processed\\week3_features_with_ml.json",
-  "trained_on": "2026-10-24T09:29:28Z",
+  "live_input": "/mnt/c/Programming-CTF/Capstone/data/processed/week3_features_with_ml.json",
+  "trained_on": "2026-12-07T09:22:29Z",
   "drift": {
     "query_length": {
-      "psi": 6.9643,
+      "psi": 10.6521,
       "band": "major"
     }
   },
   "alert_volume": {
-    "n_alerts": 2410,
-    "alert_rate": 0.2956
+    "n_alerts": 504,
+    "alert_rate": 0.0313
   },
   "score_health": {
     "column": "ml_combined_score",
-    "mean": 0.9856,
-    "frac_saturated_high": 0.9971,
-    "frac_saturated_low": 0.0021
+    "mean": 0.8225,
+    "frac_saturated_high": 0.823,
+    "frac_saturated_low": 0.177
   },
   "retrain_recommended": true,
   "reasons": [
-    "Major drift in 'query_length' (PSI=6.96).",
-    "ML scores are saturated \u2014 model is no longer discriminating; recalibrate/retrain."
+    "Major drift in 'query_length' (PSI=10.65)."
   ]
 }

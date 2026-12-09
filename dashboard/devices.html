@@ -6,10 +6,13 @@
 <title>Sources &amp; Collection</title>
 <link rel="stylesheet" href="/static/css/soc.css">
 <link rel="stylesheet" href="/static/css/shell.css">
+<link rel="stylesheet" href="/static/css/soc-ambient-bg.css">
 </head>
-<body>
+<body class="soc-ambient-page soc-devices">
+<div class="soc-ambient-background" aria-hidden="true"><canvas id="soc-ambient-canvas" data-soc-ambient-canvas></canvas></div>
 <div id="app-chrome"></div>
 <script src="/static/js/chrome.js"></script>
+<script src="/static/js/soc-ambient-bg.js"></script>
 <script>
 "use strict";
 const main = SOC.mount({active:"devices"});

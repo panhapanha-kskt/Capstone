@@ -402,10 +402,13 @@ class DNSFeatureExtractor:
                             if parsed['transaction_id']:
                                 recent_queries[parsed['domain']]['transaction_ids'].append(parsed['transaction_id'])
 
-                            # Keep only last 20 queries
+                            # Keep only last 20 queries. transaction_ids is appended only
+                            # when a query carries an ID, so it can be shorter than timestamps
+                            # (attack traffic has no ID) — guard the pop to avoid IndexError.
                             if len(recent_queries[parsed['domain']]['timestamps']) > 20:
                                 recent_queries[parsed['domain']]['timestamps'].pop(0)
-                                recent_queries[parsed['domain']]['transaction_ids'].pop(0)
+                                if recent_queries[parsed['domain']]['transaction_ids']:
+                                    recent_queries[parsed['domain']]['transaction_ids'].pop(0)
 
                         # Attack detection
                         features['is_nxdomain_flood'] = self.detect_nxdomain_flood(

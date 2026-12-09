@@ -1,82 +1,124 @@
 {
-  "merged_at": "2026-11-14T12:42:42Z",
-  "total_records": 218334,
+  "merged_at": "2026-12-07T08:58:55Z",
+  "total_records": 380004,
   "source_files": [
     {
-      "path": "data/processed/labeled_tunnels.json",
-      "original": null,
-      "type": "json",
-      "records": 10000,
-      "checksum": "831aab545e62e154"
-    },
-    {
-      "path": "data/processed/labeled_benign.json",
-      "original": null,
-      "type": "json",
-      "records": 8353,
-      "checksum": "d3ebd6cfe9d53494"
-    },
-    {
-      "path": "data/external/cic/cic_benign_train.json",
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/cic/cic_benign_train.json",
       "original": null,
       "type": "json",
       "records": 41275,
-      "checksum": "ef6a7c80b87a701e"
+      "checksum": "535c659ac728ce7e"
     },
     {
-      "path": "data/external/tu2023/tunnels_cobaltstrike.json",
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/benign_alexa.json",
+      "original": null,
+      "type": "json",
+      "records": 68710,
+      "checksum": "ddacdc936a986498"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_cobaltstrike.json",
       "original": null,
       "type": "json",
       "records": 15000,
       "checksum": "324c3a85243abf2e"
     },
     {
-      "path": "data/external/tu2023/tunnels_det.json",
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_det.json",
       "original": null,
       "type": "json",
       "records": 15000,
       "checksum": "f526852544456fb5"
     },
     {
-      "path": "data/external/tu2023/tunnels_dnscat2.json",
-      "original": null,
-      "type": "json",
-      "records": 15000,
-      "checksum": "28db4418f02af0dc"
-    },
-    {
-      "path": "data/external/tu2023/tunnels_dns_shell.json",
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_dns_shell.json",
       "original": null,
       "type": "json",
       "records": 15000,
       "checksum": "7f31de9b028c1ce1"
     },
     {
-      "path": "data/external/tu2023/tunnels_iodine.json",
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_dnscat2.json",
+      "original": null,
+      "type": "json",
+      "records": 15000,
+      "checksum": "28db4418f02af0dc"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_iodine.json",
       "original": null,
       "type": "json",
       "records": 15000,
       "checksum": "e67f9872ce7fb622"
     },
     {
-      "path": "data/external/tu2023/tunnels_ozymandns.json",
+      "path": "/mnt/c/Programming-CTF/Capstone/data/external/tu2023/tunnels_ozymandns.json",
       "original": null,
       "type": "json",
       "records": 15000,
       "checksum": "bf2e1a042e4c37ce"
     },
     {
-      "path": "data/external/tu2023/benign_alexa.json",
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/labeled_benign.json",
       "original": null,
       "type": "json",
-      "records": 68710,
-      "checksum": "ddacdc936a986498"
+      "records": 8353,
+      "checksum": "e6313bd0c5155080"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/labeled_tunnels.json",
+      "original": null,
+      "type": "json",
+      "records": 10000,
+      "checksum": "423531d278ee0713"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_dnsexfiltrator_modified_txt_up_1796623927.json",
+      "original": null,
+      "type": "json",
+      "records": 74983,
+      "checksum": "53d8e2863cbdc820"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_dnspot_1796624018.json",
+      "original": null,
+      "type": "json",
+      "records": 26687,
+      "checksum": "3a87bc8ddc3ba39d"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00000_20230805150331_1796633813.json",
+      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00000_20230805150331.pcap",
+      "type": "json",
+      "records": 15000,
+      "checksum": "6122211c6f4e9119"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00001_20230805152732_1796633830.json",
+      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00001_20230805152732.pcap",
+      "type": "json",
+      "records": 15000,
+      "checksum": "4f88955cdb8f2590"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00002_20230805155315_1796633846.json",
+      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00002_20230805155315.pcap",
+      "type": "json",
+      "records": 15000,
+      "checksum": "4ec462cc1e6307fb"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00003_20230805162300_1796633862.json",
+      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00003_20230805162300.pcap",
+      "type": "json",
+      "records": 15000,
+      "checksum": "4a9599325ebc4c74"
     }
   ],
   "source_counts": {
-    "json_files": 10,
+    "json_files": 16,
     "csv_files": 0,
-    "pcap_converted": 0,
+    "pcap_converted": 6,
     "log_converted": 0
   },
   "per_source": [
@@ -201,11 +243,27 @@
       "benign": 0
     },
     {
+      "source_file": "dnsexfiltrator_modified_txt_up.pcap",
+      "source_type": "pcap",
+      "rows": 74983,
+      "labeled_rows": 74983,
+      "attack": 74983,
+      "benign": 0
+    },
+    {
       "source_file": "dnsexfiltrator_txt_up.pcap",
       "source_type": "pcap",
       "rows": 2000,
       "labeled_rows": 2000,
       "attack": 2000,
+      "benign": 0
+    },
+    {
+      "source_file": "dnspot.pcap",
+      "source_type": "pcap",
+      "rows": 26687,
+      "labeled_rows": 26687,
+      "attack": 26687,
       "benign": 0
     },
     {
@@ -255,6 +313,38 @@
       "labeled_rows": 2000,
       "attack": 2000,
       "benign": 0
+    },
+    {
+      "source_file": "normal_00000_20230805150331.pcap",
+      "source_type": "pcap",
+      "rows": 15000,
+      "labeled_rows": 15000,
+      "attack": 0,
+      "benign": 15000
+    },
+    {
+      "source_file": "normal_00001_20230805152732.pcap",
+      "source_type": "pcap",
+      "rows": 15000,
+      "labeled_rows": 15000,
+      "attack": 0,
+      "benign": 15000
+    },
+    {
+      "source_file": "normal_00002_20230805155315.pcap",
+      "source_type": "pcap",
+      "rows": 15000,
+      "labeled_rows": 15000,
+      "attack": 0,
+      "benign": 15000
+    },
+    {
+      "source_file": "normal_00003_20230805162300.pcap",
+      "source_type": "pcap",
+      "rows": 15000,
+      "labeled_rows": 15000,
+      "attack": 0,
+      "benign": 15000
     },
     {
       "source_file": "ozymandns/ozymandns_txt_down.pcapng",

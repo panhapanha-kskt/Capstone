@@ -26,10 +26,19 @@ DEFAULTS = {
     "keep_train_logs": 20,
     "paths": {"runs_dir": "runs", "models_dir": "models"},
     "detector": {
+        "standalone_capture": False,
         "listener": {"cmd": ["{python}", "scripts/technitium_push_listener.py", "--port", "8787"],
                      "health_url": "http://127.0.0.1:8787/healthz"},
         "dashboard": {"cmd": ["{python}", "dashboard/server.py", "--port", "9000"],
                       "health_url": "http://127.0.0.1:9000/api/health"},
+        "gateway": {"enabled": False,
+                    "cmd": ["{root}/dashboard/data/soc-gateway", "--listen", "127.0.0.1:9000",
+                            "--backend", "http://127.0.0.1:9002", "--credentials",
+                            "{root}/dashboard/data/gateway-password-credentials.json"],
+                    "health_url": "http://127.0.0.1:9000/healthz",
+                    "internal_token_file": "dashboard/data/gateway-internal-token",
+                    "credentials_file": "dashboard/data/gateway-password-credentials.json",
+                    "binary": "dashboard/data/soc-gateway"},
         "technitium_url": "http://127.0.0.1:5380",
         "nice": 0,
         "stop_timeout_s": 15,
@@ -49,6 +58,7 @@ DEFAULTS = {
                      "require_sha256sums": True, "settle_seconds": 120},
         "verdicts": {"enabled": True, "store": "dashboard/data/alert_management.json",
                      "min_new_verdicts": 50, "verdict_settle_minutes": 60,
+                     "export_retry_seconds": 300,
                      "export_url": "http://127.0.0.1:9000",
                      "feedback_file": "data/feedback/verdict_labels.json"},
     },
@@ -130,13 +140,41 @@ def children(cfg, svc):
     """[(name, argv, health_url or None, nice)] for one service."""
     if svc == "detector":
         d = cfg["detector"]
-        return [("listener", env_cmd("SOC_LISTENER_CMD", d["listener"]["cmd"], cfg),
+        out = [("listener", env_cmd("SOC_LISTENER_CMD", d["listener"]["cmd"], cfg),
                  d["listener"].get("health_url"), int(d.get("nice") or 0)),
                 ("dashboard", env_cmd("SOC_DETECTOR_CMD", d["dashboard"]["cmd"], cfg),
                  d["dashboard"].get("health_url"), int(d.get("nice") or 0))]
+        if d.get("gateway", {}).get("enabled"):
+            out.append(("gateway", expand(d["gateway"]["cmd"], cfg),
+                        d["gateway"].get("health_url"), int(d.get("nice") or 0)))
+        return out
     if svc == "learner":
         return [("learner", env_cmd("SOC_LEARNER_CMD", cfg["learner"]["cmd"], cfg), None, 0)]
     raise ValueError(f"unknown service {svc!r}")
+
+
+def gateway_token(cfg):
+    """Shared private proxy token, never included in a command line or status output."""
+    gateway = cfg["detector"].get("gateway", {})
+    if not gateway.get("enabled"):
+        return None
+    token = rpath(gateway["internal_token_file"]).read_text(encoding="utf-8").strip()
+    if len(token) < 32:
+        raise ValueError("gateway internal token must be at least 32 characters")
+    return token
+
+
+def validate_gateway(cfg):
+    gateway = cfg["detector"].get("gateway", {})
+    if not gateway.get("enabled"):
+        return
+    for key in ("internal_token_file", "credentials_file", "binary"):
+        path = rpath(gateway[key])
+        if not path.is_file():
+            raise ValueError(f"gateway {key} missing: {path}; see dashboard/go-gateway/README.md")
+    if not os.access(rpath(gateway["binary"]), os.X_OK):
+        raise ValueError(f"gateway binary is not executable: {rpath(gateway['binary'])}")
+    gateway_token(cfg)
 
 
 def state_dir(cfg):

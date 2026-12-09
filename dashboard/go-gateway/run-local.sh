@@ -20,6 +20,8 @@ fi
 
 export SOC_INTERNAL_TOKEN
 SOC_INTERNAL_TOKEN="$(cat "$DATA/gateway-internal-token")"
+export TRAINING_ALLOW_ANALYST_TOKENS=1
+export GATEWAY_CREDENTIALS_FILE="$DATA/gateway-password-credentials.json"
 
 cleanup() {
   trap - EXIT INT TERM

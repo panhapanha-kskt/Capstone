@@ -145,6 +145,48 @@ def _member_path(m: dict) -> Path:
     return p
 
 
+def live_model_files() -> dict:
+    """The files the live model was trained on (<models>/training_provenance.json), as bundle members.
+
+    Retraining on these plus the new files is the console's "train more data" path (what
+    scripts/train_new_data.sh does): a candidate must not learn from less data than the live model."""
+    prov = S.PRODUCTION / "training_provenance.json"
+    out = {"available": False, "files": [], "missing": [], "reason": ""}
+    if S.MODE != "capstone":
+        out["reason"] = "Only the Capstone training pipeline records the live model's training files."
+        return out
+    try:
+        listed = json.loads(prov.read_text(encoding="utf-8")).get("source_files") or []
+    except (OSError, json.JSONDecodeError, AttributeError):
+        out["reason"] = f"No readable {prov.name} in the live models folder, so its training files are unknown."
+        return out
+    for f in listed:
+        raw = str((f or {}).get("path") or "")
+        p = Path(raw)
+        if p.is_absolute():                      # provenance written on another machine keeps its own paths
+            try:
+                raw = p.resolve().relative_to(S.PROJECT_DIR.resolve()).as_posix()
+            except ValueError:
+                out["missing"].append(raw)
+                continue
+        m = {"source": "project", "path": Path(raw).as_posix()}
+        try:
+            ok = _member_path(m).is_file()
+        except ValueError:
+            ok = False
+        if ok:
+            out["files"].append({**m, "rows": f.get("records")})
+        else:
+            out["missing"].append(raw)
+    out["available"] = bool(out["files"]) and not out["missing"]
+    if out["missing"]:
+        out["reason"] = (f"{len(out['missing'])} of the live model's {len(listed)} training files are not on this "
+                         "machine, so a retrain would learn from less data than the live model. Copy them into data/ first.")
+    elif not out["files"]:
+        out["reason"] = f"{prov.name} lists no training files."
+    return out
+
+
 def _bundle_spec(name: str) -> dict:
     return json.loads(dataset_path(name).read_text(encoding="utf-8"))
 

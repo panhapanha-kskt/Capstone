@@ -355,6 +355,52 @@
       stroke-width: 1
     }
 
+    /* Alert sources map (offline: Natural Earth outlines + local DB-IP lookups) */
+    .geo-body { display: flex; flex-direction: column; gap: 6px; padding-top: 2px }
+    .geo-map-wrap { height: 170px; border-radius: 6px; background: #0b1622; border: 1px solid #1f3346; overflow: hidden }
+    #geoMap { width: 100%; height: 100%; display: block }
+    .geo-land { fill: #1b2c3e; stroke: #2c4459; stroke-width: .25 }
+    .geo-arc { fill: none; stroke-width: .5; opacity: .55; stroke-dasharray: 1.6 1.2 }
+    .geo-pin { stroke: #0b1622; stroke-width: .5; cursor: pointer }
+    .geo-pin.syn { stroke: #e7f1f7; stroke-dasharray: .8 .6 }
+    .geo-halo { opacity: .22 }
+    .geo-site { fill: #5bd8e8; stroke: #0b1622; stroke-width: .5 }
+    .geo-site-ring { fill: none; stroke: #5bd8e8; stroke-width: .4; opacity: .6 }
+    .geo-site-label { fill: #bfeff6; font-size: 4.2px; font-weight: 600 }
+    .geo-list { max-height: 78px; overflow-y: auto; font-size: 11.5px }
+    .geo-row { display: grid; grid-template-columns: 10px minmax(96px, 1.1fr) minmax(0, 2fr) auto 44px 58px; align-items: center;
+      gap: 10px; padding: 4px 4px; border-bottom: 1px solid #1f3346 }
+    .geo-row:last-child { border-bottom: 0 }
+    .geo-row .dot { width: 8px; height: 8px; border-radius: 2px }
+    .geo-row .ip { color: #e5edf5; font-variant-numeric: tabular-nums }
+    .geo-row .loc { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+    .geo-row .n { color: #e5edf5; text-align: right; font-variant-numeric: tabular-nums }
+    .geo-row a { color: #89dfea; text-decoration: none; white-space: nowrap; text-align: right }
+    .geo-row a:hover { text-decoration: underline }
+    .geo-row .na { color: var(--dim); text-align: right }
+    .geo-kind { padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 650; letter-spacing: .04em; white-space: nowrap;
+      background: #22374b; color: #bdcfdd }
+    .geo-kind.site { background: #123f4a; color: #8be6f1 }
+    .geo-kind.synthetic { background: #3a2f18; color: #f1c775 }
+    .geo-kind.public { background: #2a2350; color: #c2b5ff }
+    .geo-tag { margin-left: auto; padding: 1px 7px; border-radius: 4px; background: #3a2f18; color: #f1c775; font-size: 10px; letter-spacing: .04em }
+    .geo-tag:empty { display: none }
+    .geo-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 10.5px; color: var(--dim) }
+    .geo-foot a { color: #89dfea }
+    .geo-empty { padding: 8px 4px; color: var(--muted) }
+
+    /* New alerts per run: CTF scoreboard progress style */
+    .soc-overview .chart-body.trend-body { height: 280px }
+    .trend-body { background: #0a1018; border-radius: 6px }
+    .ctf-plot { fill: #0a1018 }
+    .ctf-grid { stroke: #3b4658; stroke-width: 1 }
+    .ctf-grid.minor { stroke: #222b39 }
+    .ctf-tick { fill: #c9d2e0; font-size: 10.5px; font-variant-numeric: tabular-nums }
+    .ctf-title { fill: #c9d2e0; font-size: 11px; font-style: italic }
+    .ctf-legend { fill: #e1e7f0; font-size: 11px }
+    .ctf-dot { stroke: #0a1018; stroke-width: 1 }
+    .ctf-dot:hover { r: 5 }
+
     /* footer */
     .footer {
       display: flex;
@@ -414,13 +460,16 @@
   </style>
 <link rel="stylesheet" href="/static/css/shell.css">
 <link rel="stylesheet" href="/static/css/soc-premium.css">
+<link rel="stylesheet" href="/static/css/soc-ambient-bg.css">
 </head>
 
-<body>
+<body class="soc-ambient-page">
+<div class="soc-ambient-background" aria-hidden="true"><canvas id="soc-ambient-canvas" data-soc-ambient-canvas></canvas></div>
 
   <div id="app-chrome">
   <main class="main">
       <div class="soc-hero">
+        <!-- Decorative simulation only; SOC counts and alerts still come from the API. -->
         <div>
           <div class="soc-eyebrow"><span class="soc-live-mark" aria-hidden="true"></span> SECURITY OPERATIONS / OVERVIEW</div>
           <h1>Monitoring overview</h1>
@@ -429,7 +478,6 @@
         <div class="soc-hero-actions" aria-label="Investigation routes">
           <a href="/triage">Open triage <span aria-hidden="true">↗</span></a>
           <a href="/alerts">Review alerts <span aria-hidden="true">↗</span></a>
-          <a href="/incidents">Incidents <span aria-hidden="true">↗</span></a>
         </div>
       </div>
       <div class="soc-data-bar" aria-label="Data freshness">
@@ -443,10 +491,10 @@
         <a class="soc-spotlight-card" href="/alerts"><span class="soc-card-label">High / Critical</span><strong id="spotHigh">—</strong><small>Detector totals</small></a>
         <a class="soc-spotlight-card" href="/triage"><span class="soc-card-label">Unacknowledged</span><strong id="spotOpen">—</strong><small>Needs triage</small></a>
         <a class="soc-spotlight-card" href="/triage"><span class="soc-card-label">Escalated</span><strong id="spotEscalated">—</strong><small>Tier 2 queue</small></a>
-        <a class="soc-spotlight-card" href="/health"><span class="soc-card-label">Pipeline health</span><strong id="spotHealth">—</strong><small>Inspect collection</small></a>
+        <a class="soc-spotlight-card" href="/devices"><span class="soc-card-label">Pipeline health</span><strong id="spotHealth">—</strong><small>Inspect collection</small></a>
         <a class="soc-spotlight-card" href="/triage"><span class="soc-card-label">Close approvals</span><strong id="spotApprovals">—</strong><small>Pending review</small></a>
       </div>
-      <p class="soc-context-note">Detection totals, the bounded feed, and workflow records have different scopes. Pipeline health can include a stored monitoring report; <a href="/health">inspect its source and freshness</a> before acting on drift.</p>
+      <p class="soc-context-note">Detection totals, the bounded feed, and workflow records have different scopes. Pipeline health can include a stored monitoring report; <a href="/devices">inspect its source and freshness</a> before acting on drift.</p>
       <div class="grid">
         <section class="panel c6">
           <div class="p-head">QUERY RATE · PER SECOND · RECENT RUNS</div>
@@ -502,6 +550,11 @@
         </section>
 
         <section class="panel summary">
+          <div class="p-head">AUTO-TRIAGE · LAST 24 H <span class="info" title="From /api/metrics. Rule-based auto-triage closes clear low-risk noise on its own (reversible, no analyst verdict, never a training label) and recommends escalation when several tunnel indicators agree. Hours saved is an estimate: auto-closed cases times the configured minutes per case.">ⓘ</span></div>
+          <div class="sum-row" id="autoRow"></div>
+        </section>
+
+        <section class="panel summary">
           <div class="p-head">MITRE ATT&amp;CK COVERAGE · ALERTS PER TACTIC / TECHNIQUE <span class="info" title="Counts of alerts in the last 24 h by the tactics and techniques the detection rules tag them with.">ⓘ</span></div>
           <div class="p-body"><div class="attack" id="attackMatrix"></div></div>
         </section>
@@ -544,21 +597,31 @@
         </section>
 
         <section class="panel c6">
-          <div class="p-head">NEW ALERTS PER RUN · RECENT RUNS
-            <span class="chart-legend" id="trendLegend"></span>
+          <div class="p-head">NEW ALERTS PER RUN · RECENT RUNS</div>
+          <div class="p-body chart-body trend-body"><svg id="trendChart" width="100%" height="100%"></svg></div>
+        </section>
+
+        <section class="panel c6 geo-panel">
+          <div class="p-head">ALERT SOURCES · IP GEOLOCATION
+            <span class="geo-tag" id="geoMode"></span>
           </div>
-          <div class="p-body chart-body"><svg id="trendChart" width="100%" height="100%"></svg></div>
+          <div class="p-body geo-body">
+            <div class="geo-map-wrap"><svg id="geoMap" viewBox="0 9 360 125" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Alert sources map"></svg></div>
+            <div class="geo-list" id="geoList"><div class="geo-empty">Loading locations…</div></div>
+            <div class="geo-foot" id="geoFoot"></div>
+          </div>
         </section>
       </div>
 
       <div class="footer">
-        <a href="/">Classic dashboard</a><a href="/soc">Overview</a><a href="/health">Pipeline health</a><a href="/triage">Triage</a>
+        <a href="/soc">Overview</a><a href="/triage">Triage</a>
         <span class="copy">DNS Traffic Anomaly Detection — Capstone. All data local.</span>
       </div>
     </main>
   </div>
 
   <script src="/static/js/chrome.js"></script>
+<script src="/static/js/soc-ambient-bg.js"></script>
 <script>
     "use strict";
 SOC.mount({active:"soc"});
@@ -702,33 +765,145 @@ SOC.mount({active:"soc"});
       svg.innerHTML = out;
     }
 
-    function trendChart(svgId, pts, series) {            // pts: [{t, vals:[..]}]
+    /* New alerts per run, drawn like a CTF scoreboard progress graph: each series is a running total of
+       new alerts across the recent runs. It climbs on runs that add alerts and stays flat on clean ones.
+       Dots mark the runs that added alerts. Full grid, axis titles, legend under the plot. */
+    function trendChart(svgId, pts, series) {            // pts: [{t, vals:[..]}] new alerts per run
       const svg = $(svgId), { w, h } = sizeOf(svg);
+      const run = series.map(() => 0);
+      const cum = pts.map(p => p.vals.map((v, si) => (run[si] += v)));
       svg.setAttribute("role", "img");
-      svg.setAttribute("aria-label", pts.length ? `${pts.length} new-alert run points; latest ${pts[pts.length-1].vals[0]} alerts` : "No new-alert run history");
+      svg.setAttribute("aria-label", pts.length
+        ? `${pts.length} runs; new alerts in window: ` + series.map((s, si) => `${s.label} ${run[si]}`).join(", ")
+        : "No new-alert run history");
       svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
-      const padL = 34, padB = 18, padT = 8;
-      const max = Math.max(...pts.flatMap(p => p.vals), 1);
-      const x = i => padL + i / (Math.max(pts.length - 1, 1)) * (w - padL - 8);
-      const y = v => padT + (1 - v / max) * (h - padT - padB);
-      let out = "";
-      for (let g = 0; g <= 3; g++) {
-        const gy = padT + g / 3 * (h - padT - padB);
-        out += `<line x1="${padL}" x2="${w - 8}" y1="${gy}" y2="${gy}" class="gridline"/>
-            <text x="${padL - 6}" y="${gy + 3}" text-anchor="end" class="axis">${fmt(Math.round(max * (1 - g / 3)))}</text>`;
+      const padL = 44, padR = 14, padT = 10, padB = 46;
+      const plotW = w - padL - padR, plotH = h - padT - padB, base = padT + plotH;
+      const peak = Math.max(...run, 0);
+      const rawStep = Math.max(1, peak / 4), mag = 10 ** Math.floor(Math.log10(rawStep));
+      const step = [1, 2, 5, 10].map(m => m * mag).find(v => v >= rawStep);
+      const top = Math.max(step * 4, Math.ceil(peak / step) * step);
+      const x = i => padL + (pts.length > 1 ? i / (pts.length - 1) : 0.5) * plotW;
+      const y = v => base - v / top * plotH;
+      let out = `<rect x="${padL}" y="${padT}" width="${plotW}" height="${plotH}" class="ctf-plot"/>`;
+      for (let v = 0; v <= top; v += step / 2) {           // minor + major horizontal grid
+        const major = v % step === 0;
+        out += `<line x1="${padL}" x2="${w - padR}" y1="${y(v)}" y2="${y(v)}" class="ctf-grid${major ? "" : " minor"}"/>`;
+        if (major) out += `<text x="${padL - 8}" y="${y(v) + 3.5}" text-anchor="end" class="ctf-tick">${v}</text>`;
       }
-      series.forEach((s, si) => {
-        if (!pts.length) return;
-        const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.vals[si]).toFixed(1)}`).join(" ");
-        out += `<path d="${line}" fill="none" stroke="${s.color}" stroke-width="1.6"/>`;
-        pts.forEach((p, i) => { out += `<circle cx="${x(i)}" cy="${y(p.vals[si])}" r="2" fill="${s.color}"/>`; });
+      const show = showSeconds(pts), every = Math.max(1, Math.ceil(pts.length / 8));
+      pts.forEach((p, i) => {                               // vertical grid on labelled runs
+        if (i % every) return;
+        out += `<line x1="${x(i)}" x2="${x(i)}" y1="${padT}" y2="${base}" class="ctf-grid"/>
+            <text x="${x(i)}" y="${base + 14}" text-anchor="${x(i) > w - padR - 24 ? "end" : "middle"}" class="ctf-tick">${timeLabel(p.t, show)}</text>`;
       });
-      if (pts.length) {
-        const step = Math.max(1, Math.ceil(pts.length / 6));
-        pts.forEach((p, i) => { if (i % step === 0) out += `<text x="${x(i)}" y="${h - 5}" text-anchor="middle" class="axis">${timeLabel(p.t, showSeconds(pts))}</text>`; });
+      out += `<text x="${padL + plotW / 2}" y="${base + 28}" text-anchor="middle" class="ctf-title">Run time</text>
+          <text transform="translate(12 ${padT + plotH / 2}) rotate(-90)" text-anchor="middle" class="ctf-title">Alerts</text>`;
+      if (!pts.length) {
+        out += `<text x="${padL + plotW / 2}" y="${padT + plotH / 2}" text-anchor="middle" class="ctf-tick">Waiting for detection runs…</text>`;
+        svg.innerHTML = out; return;
       }
+      // draw lowest-ranked first so the leader sits on top, like a scoreboard
+      series.map((s, si) => si).sort((a, b) => run[a] - run[b]).forEach(si => {
+        const s = series[si];
+        const line = cum.map((c, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(c[si]).toFixed(1)}`).join(" ");
+        out += `<path d="${line}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" class="ctf-line"/>`;
+        cum.forEach((c, i) => {
+          const added = pts[i].vals[si];
+          if (!added && i) return;
+          out += `<circle cx="${x(i).toFixed(1)}" cy="${y(c[si]).toFixed(1)}" r="3.2" fill="${s.color}" class="ctf-dot">
+              <title>${esc(`${s.label} · run ${timeLabel(pts[i].t, true)}\n+${added} new · ${c[si]} in window`)}</title></circle>`;
+        });
+      });
+      // legend under the plot: line-dot marker + label + window total
+      const items = series.map((s, si) => ({ s, label: `${s.label} ${run[si]}` }));
+      const itemW = items.map(it => 30 + it.label.length * 6.6);
+      let lx = padL + (plotW - itemW.reduce((a, b) => a + b, 0)) / 2;
+      const ly = h - 6;
+      items.forEach((it, k) => {
+        out += `<line x1="${lx}" x2="${lx + 20}" y1="${ly - 4}" y2="${ly - 4}" stroke="${it.s.color}" stroke-width="2"/>
+            <circle cx="${lx + 10}" cy="${ly - 4}" r="3" fill="${it.s.color}"/>
+            <text x="${lx + 26}" y="${ly}" class="ctf-legend">${esc(it.label)}</text>`;
+        lx += itemW[k];
+      });
       svg.innerHTML = out;
     }
+    /* ── alert sources map ─────────────────────── */
+    const GEO_SEV = { Critical: C.critical, High: C.red, Medium: C.orange, Low: C.blue };
+    const GEO_TOP = 84;                                   // world-110m.json: x = lon + 180, y = 84 - lat
+    const geoXY = g => [g.lon + 180, GEO_TOP - g.lat];
+    let geoWorld = null, geoBusy = false, geoLast = 0;
+    function geoLabel(p) {
+      const g = p.geo || {};
+      if (g.kind === "site") return `${g.site} · ${g.city}${g.country ? ", " + g.country : ""}`;
+      if (g.kind === "public" || g.kind === "synthetic") return [g.city, g.country].filter(Boolean).join(", ") || "Unknown place";
+      if (g.kind === "internal") return "Internal · no site matches (add it to config/geo_sites.json)";
+      if (g.kind === "reserved") return "Reserved / documentation range · not geolocatable";
+      if (g.kind === "unknown") return `Not located · ${g.reason || "unknown"}`;
+      return "Not a single IP";
+    }
+    const GEO_KIND = { site: "SITE", public: "DB-IP", synthetic: "SYNTHETIC", internal: "INTERNAL", reserved: "RESERVED", unknown: "UNKNOWN", invalid: "—" };
+    function drawGeo(d) {
+      const svg = $("geoMap");
+      const pts = d.points || [], sites = d.sites || [];
+      const hq = sites[0];
+      let out = geoWorld ? geoWorld.paths.map(c => `<path class="geo-land" d="${c.d}"><title>${esc(c.n)}</title></path>`).join("") : "";
+      const located = pts.filter(p => p.geo && (p.geo.kind === "public" || p.geo.kind === "synthetic"));
+      if (hq) {                                          // arcs: external source -> HQ resolver
+        const [hx, hy] = geoXY(hq);
+        located.forEach(p => {
+          const [x, y] = geoXY(p.geo), mx = (x + hx) / 2, my = Math.min(y, hy) - Math.abs(x - hx) * 0.18 - 4;
+          out += `<path class="geo-arc" d="M${x.toFixed(1)},${y.toFixed(1)} Q${mx.toFixed(1)},${my.toFixed(1)} ${hx.toFixed(1)},${hy.toFixed(1)}" stroke="${GEO_SEV[p.max_severity] || "#71879d"}"/>`;
+        });
+      }
+      located.forEach(p => {
+        const [x, y] = geoXY(p.geo), r = 1.6 + Math.min(Math.sqrt(p.alerts) * 0.55, 3.2), col = GEO_SEV[p.max_severity] || "#71879d";
+        out += `<circle cx="${x}" cy="${y}" r="${r + 1.6}" fill="${col}" class="geo-halo"/>
+          <circle cx="${x}" cy="${y}" r="${r}" fill="${col}" class="geo-pin${p.geo.kind === "synthetic" ? " syn" : ""}">
+          <title>${esc(`${p.ip} · ${geoLabel(p)}${p.geo.kind === "synthetic" ? " (SYNTHETIC demo location)" : ""}\n${p.alerts} alerts · highest ${p.max_severity || "—"}`)}</title></circle>`;
+      });
+      sites.forEach(st => {
+        const [x, y] = geoXY(st), inside = pts.filter(p => p.geo?.kind === "site" && p.geo.site === st.name);
+        const n = inside.reduce((a, p) => a + p.alerts, 0);
+        out += `<circle cx="${x}" cy="${y}" r="4.2" class="geo-site-ring"/>
+          <rect x="${x - 2}" y="${y - 2}" width="4" height="4" transform="rotate(45 ${x} ${y})" class="geo-site">
+          <title>${esc(`${st.name} · ${st.city}, ${st.country}\n${inside.length} internal hosts · ${n} alerts\n${st.cidrs.join(", ")}`)}</title></rect>
+          <text x="${x + 5}" y="${y + 1.5}" class="geo-site-label">${esc(st.name)}</text>`;
+      });
+      svg.innerHTML = out;
+      svg.setAttribute("aria-label", `${located.length} geolocated sources and ${sites.length} internal sites`);
+
+      $("geoMode").textContent = d.demo ? "DEMO · SYNTHETIC SOURCES" : "";
+      $("geoList").innerHTML = pts.length ? pts.map(p => {
+        const g = p.geo || {}, has = typeof g.lat === "number";
+        const maps = has ? `<a href="https://www.google.com/maps/search/?api=1&query=${g.lat},${g.lon}" target="_blank" rel="noopener noreferrer"
+            title="Opens Google Maps in a new tab (sends these coordinates to Google)">Maps ↗</a>` : `<span class="na">—</span>`;
+        return `<div class="geo-row"><span class="dot" style="background:${GEO_SEV[p.max_severity] || "#71879d"}"></span>
+          <span class="ip">${esc(p.ip)}</span><span class="loc" title="${esc(geoLabel(p))}">${esc(geoLabel(p))}</span>
+          <span class="geo-kind ${esc(g.kind || "")}">${GEO_KIND[g.kind] || "—"}</span>
+          <span class="n" title="alerts in feed">${p.alerts}</span>${maps}</div>`;
+      }).join("") : `<div class="geo-empty">No alert source IPs in the feed yet.</div>`;
+
+      const db = d.database || {};
+      $("geoFoot").innerHTML = [
+        `<a href="${esc(d.attribution?.url || "https://db-ip.com")}" target="_blank" rel="noopener noreferrer">${esc(d.attribution?.text || "IP Geolocation by DB-IP")}</a>`,
+        db.available ? `DB ${esc(db.built)} · offline lookup` : `DB not installed · run <code>python scripts/update_geoip.py</code>`,
+        `<span title="IP geolocation is city-level at best. VPN, CDN and anycast addresses can show the wrong city or country. Private IPs are placed by config/geo_sites.json. Map outlines: Natural Earth (public domain).">City-level at best · VPN/CDN may mislocate ⓘ</span>`].map(x => `<span>${x}</span>`).join("");
+    }
+    async function loadGeo(force) {
+      if (geoBusy || (!force && Date.now() - geoLast < 10000)) return;
+      geoBusy = true;
+      try {
+        if (!geoWorld) geoWorld = await fetch("/static/geo/world-110m.json").then(r => r.ok ? r.json() : null).catch(() => null);
+        const r = await fetch("/api/geo", { cache: "no-store" });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        drawGeo(await r.json());
+        geoLast = Date.now();
+      } catch (e) {
+        $("geoList").innerHTML = `<div class="geo-empty">Locations unavailable · ${esc(e.message)}</div>`;
+      } finally { geoBusy = false; }
+    }
+
     function miniLegend(elId, series) {
       $(elId).innerHTML = series.map(s =>
         `<span class="li"><span class="sw" style="background:${s.color}"></span>${esc(s.label)}</span>`).join("");
@@ -815,6 +990,18 @@ SOC.mount({active:"soc"});
           { icon: "⮝", val: m.escalation_rate == null ? "—" : (m.escalation_rate * 100).toFixed(1) + "%", label: "Escalation rate", hint: "escalated / alerts with a disposition" },
           { icon: "⏳", val: m.pending_close_approvals, cls: m.pending_close_approvals ? "warn" : "", label: "Close requests awaiting Tier 2" },
           { icon: "🔇", val: m.suppressed_in_window, label: "Suppressed (UI)" },
+        ].map(i => `<div class="sum-item ${i.cls || ""}" title="${esc(i.hint || "")}"><div class="sum-ic">${i.icon}</div>
+          <div class="sum-val">${esc(i.val)}</div><div class="sum-lab">${esc(i.label)}</div></div>`).join("");
+
+        const at = m.auto_triage || {}, fn = at.funnel || {};
+        $("autoRow").innerHTML = [
+          { icon: "⇣", val: fn.alerts_ingested ?? "—", label: "Alerts ingested" },
+          { icon: "▦", val: fn.cases ?? "—", label: "Cases (host + domain)", hint: "alerts correlated into one case per host and domain" },
+          { icon: "✓", val: fn.auto_closed_cases ?? "—", label: "Auto-closed as noise", hint: `${fn.auto_closed_alerts ?? 0} alert(s); reversible, no verdict recorded` },
+          { icon: "⮝", val: fn.routed_cases ?? "—", cls: fn.routed_cases ? "warn" : "", label: "Escalation recommended", hint: "several tunnel indicators agree; waiting for an analyst" },
+          { icon: "👁", val: fn.needs_review_cases ?? "—", label: "Left for analyst review" },
+          { icon: "÷", val: at.alert_to_incident_ratio == null ? "—" : at.alert_to_incident_ratio + " : 1", label: "Alerts per incident", hint: `${at.incidents ?? 0} incident(s) declared` },
+          { icon: "⌛", val: at.analyst_hours_saved == null ? "—" : at.analyst_hours_saved + " h", label: "Analyst hours saved (est.)", hint: `auto-closed cases × ${at.minutes_saved_per_case ?? 0} min` },
         ].map(i => `<div class="sum-item ${i.cls || ""}" title="${esc(i.hint || "")}"><div class="sum-ic">${i.icon}</div>
           <div class="sum-val">${esc(i.val)}</div><div class="sum-lab">${esc(i.label)}</div></div>`).join("");
 
@@ -907,7 +1094,7 @@ SOC.mount({active:"soc"});
       const trendSeries = [{ label: "All", color: C.yellow }, { label: "High", color: C.red }, { label: "Medium", color: C.orange }];
       const trendPts = changes.slice(-24).map(p => ({ t: p.t, vals: [p.total, p.high, p.medium] }));
       trendChart("trendChart", trendPts, trendSeries);
-      miniLegend("trendLegend", trendSeries);
+      loadGeo(false);
       lastVersion = s.version;
     }
 

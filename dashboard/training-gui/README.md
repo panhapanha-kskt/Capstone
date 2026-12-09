@@ -57,10 +57,27 @@ How it works:
 - Metrics are read from `evaluation_metrics.json` using the names in the top of `adapters/capstone_train.py`. Check the Runs page after your first run; if a metric shows "-", fix its name there.
 - False alarm counts are only comparable between runs that share the same test split (keep "fresh split" off).
 
+## Train more data on the live model (same as the CLI)
+
+The console equivalent of `scripts/train_new_data.sh` / `ADD_FILES=... scripts/run_candidate_seeds.sh`:
+
+1. **1. Data → Add new data to the live model...** ticks the files listed in
+   `models/training_provenance.json` (what the live model learned from). Tick your new labelled
+   file(s) as well and create the combined dataset. If one of the live files is not on this machine
+   the console says which, instead of training on less.
+2. **2. Train → Advanced settings → Random seeds: `42, 43, 44`** starts one run per seed. They train
+   one after another, and seeds 2 and 3 reuse seed 1's `split_manifest.json`, so they differ only in
+   model randomness. Tick *Make a fresh time-ordered split* when the new files should reach the test set.
+3. **4. Models → Promote** runs the project gate over the three runs. When it fails, the console lists
+   the failed checks from `runs/console_<version>_gate.json` and what to do about each.
+
+Leave *Data to train on* at **All files**. *Only files not trained before* fits the models on the new
+files alone, so they can forget the older attack types.
+
 ## Safety built in
 - One training job at a time.
 - Training never touches production; only Promote does, and it warns when F1 drops or false positives rise.
 - Rollback restores the previous promoted version.
-- Training administration requires an explicitly set `ADMIN_TOKEN` in both Capstone and demo modes. Missing, blank, `admin`, and `change-me` values disable the training API (503) and Streamlit console; restart after changing it. The dashboard has no login for other actions.
+- Training administration requires an explicitly set `ADMIN_TOKEN` or `TRAINING_ALLOW_ANALYST_TOKENS=1` with access to the gateway's `gateway-password-credentials.json`. The local Go gateway launcher enables the latter, so the SOC login access token works on `/training`. Missing or invalid credentials disable the training API (503). The standalone Streamlit console still requires `ADMIN_TOKEN`.
 - Uploads: .csv only, size-limited, file name sanitised.
 - Demo mode runs on Linux, macOS and Windows. Capstone mode needs `bash` (your train_models.sh is a bash script): on Windows use WSL or Git Bash.

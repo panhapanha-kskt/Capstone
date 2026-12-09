@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	_ "embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -264,11 +265,25 @@ func (g *gateway) identity(r *http.Request) string {
 	}
 	return s.analyst
 }
+
+//go:embed login-background.css
+var loginBackgroundCSS string
+
+//go:embed login-background.js
+var loginBackgroundJS string
+
+const loginPage = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SOC sign in</title><style>body{min-height:100vh;display:grid;place-items:center;background:#08111c;color:#edf5ff;font:16px system-ui}main{width:min(400px,90vw);padding:32px;border:1px solid #36506a;border-radius:18px;background:#102136;box-shadow:0 24px 80px #0008}h1{margin-top:0}label,input,button{display:block;width:100%%;box-sizing:border-box}input{margin:10px 0 18px;padding:14px;border-radius:9px;border:1px solid #55718c;background:#081827;color:white}button{padding:14px;border:0;border-radius:9px;background:#41c7dc;color:#071522;font-weight:700;cursor:pointer}.hint{color:#b4c8dd;font-size:13px;margin:0 0 20px}.remember{display:flex;align-items:center;gap:8px;margin:0 0 18px;color:#cfe0f3;font-size:14px}.remember input{width:auto;margin:0}.warn{color:#f0b060;font-size:12px;margin:-10px 0 18px}%s</style><body class="soc-login-page"><div class="soc-ambient-background" aria-hidden="true"><canvas data-soc-ambient-canvas></canvas></div><main><h1>SOC sign in</h1><p>Enter your analyst username, password, and access token.</p><form method="post" action="/login"><label for="username">Username</label><input id="username" name="username" type="text" autocomplete="username" maxlength="80" required><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="256" pattern="(?=.*[A-Za-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}" required><p class="hint">At least 12 characters with a letter, number, and symbol.</p><label for="access_token">Access token</label><input id="access_token" name="access_token" type="password" autocomplete="off" data-lpignore="true" data-1p-ignore="true" minlength="32" maxlength="256" required><label class="remember"><input id="remember" type="checkbox"> Remember on this device</label><p class="warn">Stores all three values in this browser as plaintext. Only use on a private, locked machine.</p><button>Sign in</button></form></main><script nonce="%s">(function(){var K='soc_login_remember_v1';var u=document.getElementById('username'),p=document.getElementById('password'),t=document.getElementById('access_token'),r=document.getElementById('remember'),f=document.querySelector('form');try{var s=JSON.parse(localStorage.getItem(K)||'null');if(s){if(s.username)u.value=s.username;if(s.password)p.value=s.password;if(s.access_token)t.value=s.access_token;r.checked=true;}}catch(e){}f.addEventListener('submit',function(){try{if(r.checked){localStorage.setItem(K,JSON.stringify({username:u.value,password:p.value,access_token:t.value}));}else{localStorage.removeItem(K);}}catch(e){}});})();%s</script></body></html>`
+
 func (g *gateway) login(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
+		nonce, err := randomToken()
+		if err != nil {
+			jsonError(w, 500, "nonce unavailable")
+			return
+		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
-		_, _ = io.WriteString(w, `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SOC sign in</title><style>body{min-height:100vh;display:grid;place-items:center;background:#08111c;color:#edf5ff;font:16px system-ui}main{width:min(400px,90vw);padding:32px;border:1px solid #36506a;border-radius:18px;background:#102136;box-shadow:0 24px 80px #0008}h1{margin-top:0}label,input,button{display:block;width:100%;box-sizing:border-box}input{margin:10px 0 18px;padding:14px;border-radius:9px;border:1px solid #55718c;background:#081827;color:white}button{padding:14px;border:0;border-radius:9px;background:#41c7dc;color:#071522;font-weight:700;cursor:pointer}.hint{color:#b4c8dd;font-size:13px;margin:0 0 20px}</style><main><h1>SOC sign in</h1><p>Enter your analyst username, password, and access token.</p><form method="post" action="/login"><label for="username">Username</label><input id="username" name="username" type="text" autocomplete="username" maxlength="80" required><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" minlength="12" maxlength="256" pattern="(?=.*[A-Za-z])(?=.*[0-9])(?=.*[^A-Za-z0-9]).{12,}" required><p class="hint">At least 12 characters with a letter, number, and symbol.</p><label for="access_token">Access token</label><input id="access_token" name="access_token" type="password" autocomplete="off" minlength="32" maxlength="256" required><button>Sign in</button></form></main></html>`)
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-"+nonce+"'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'")
+		_, _ = fmt.Fprintf(w, loginPage, loginBackgroundCSS, nonce, loginBackgroundJS)
 		return
 	}
 	if r.Method != http.MethodPost {

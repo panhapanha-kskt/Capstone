@@ -22,6 +22,7 @@ every pipeline run, and verdicts whose query is no longer in it are skipped (and
 import argparse
 import csv
 import json
+import os
 import sys
 import urllib.request
 from datetime import datetime, timezone
@@ -34,7 +35,11 @@ from dns_detect.ingest.feedback import build_verdict_rows, sha256_file  # noqa: 
 
 
 def fetch(url: str) -> list:
-    with urllib.request.urlopen(url, timeout=15) as r:  # noqa: S310 (local dashboard)
+    headers = {}
+    if os.environ.get("SOC_INTERNAL_TOKEN"):
+        headers["X-SOC-Internal-Token"] = os.environ["SOC_INTERNAL_TOKEN"]
+    request = urllib.request.Request(url, headers=headers)
+    with urllib.request.urlopen(request, timeout=15) as r:  # noqa: S310 (local dashboard)
         data = json.loads(r.read().decode("utf-8"))
     return data.get("records", []) if isinstance(data, dict) else data
 

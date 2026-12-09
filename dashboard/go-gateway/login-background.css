@@ -1,0 +1,34 @@
+/* The gateway serves this inline so sign-in never needs an unauthenticated asset route. */
+body.soc-login-page {
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  margin: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 95% 80% at 50% 42%, transparent 38%, #030a1499 100%),
+    radial-gradient(ellipse 75% 65% at 78% 5%, #102b3a 0%, transparent 74%),
+    linear-gradient(145deg, #081320 0%, #0d1b2a 56%, #0a202c 100%);
+}
+
+.soc-login-page .soc-ambient-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.soc-login-page .soc-ambient-background canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.soc-login-page main {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: min(466px, calc(100vw - 24px));
+  background: #102136f2;
+}

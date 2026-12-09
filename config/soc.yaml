@@ -17,13 +17,21 @@ paths:
   runs_dir: runs                  # promotion_log.jsonl, .promote.lock, .pipeline.lock live here
   models_dir: models              # only read (hashed) by soc; written only by part_b.py -> promote_model.sh
 
-detector:                         # Part 1: always on. Two children, each restarted on its own.
+detector:                         # Part 1: always on. Three children, each restarted on its own.
+  standalone_capture: true        # local Capstone lab: process Technitium logs without Firebase demo entitlement
   listener:                       # Technitium PushLogger -> data/raw/<date>.log
     cmd: ["{python}", "scripts/technitium_push_listener.py", "--port", "8787"]
     health_url: http://127.0.0.1:8787/healthz
-  dashboard:                      # watch loop + SOC dashboard. Add "--host", "0.0.0.0" only with a real ADMIN_TOKEN.
-    cmd: ["{python}", "dashboard/server.py", "--port", "9000"]
-    health_url: http://127.0.0.1:9000/api/health
+  dashboard:                      # watch mounted native Technitium logs; syncs them into data/raw/
+    cmd: ["{python}", "dashboard/server.py", "--port", "9002", "--watch", "infra/technitium-elk/data/dns_logs"]
+    health_url: http://127.0.0.1:9002/api/health
+  gateway:                        # authenticated live SOC at :9000; Python stays private on :9002
+    enabled: true
+    cmd: ["{root}/dashboard/data/soc-gateway", "--listen", "127.0.0.1:9000", "--backend", "http://127.0.0.1:9002", "--credentials", "{root}/dashboard/data/gateway-password-credentials.json"]
+    health_url: http://127.0.0.1:9000/healthz
+    internal_token_file: dashboard/data/gateway-internal-token
+    credentials_file: dashboard/data/gateway-password-credentials.json
+    binary: dashboard/data/soc-gateway
   technitium_url: http://127.0.0.1:5380   # status only; Docker/Technitium is NOT managed by soc.sh
   nice: 0
   stop_timeout_s: 15              # SIGTERM to the child's process group, then SIGKILL after this
@@ -60,7 +68,8 @@ triggers:                         # the ONLY three ways a training run starts; p
     store: dashboard/data/alert_management.json   # SOC_DASHBOARD_DATA_DIR moves it, as for dashboard/server.py
     min_new_verdicts: 50          # = config/settings.yaml feedback.min_verdicts
     verdict_settle_minutes: 60    # a verdict younger than this may still change: not counted yet
-    export_url: http://127.0.0.1:9000              # scripts/export_feedback_labels.py --url
+    export_retry_seconds: 300     # dashboard/export unavailable or too few usable rows: retry after 5 min
+    export_url: http://127.0.0.1:9002              # private Python backend; exporter sends SOC_INTERNAL_TOKEN
     feedback_file: data/feedback/verdict_labels.json   # what export writes; passed as FEEDBACK=... to run_candidate_seeds.sh
 
 train:

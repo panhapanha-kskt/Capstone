@@ -4,7 +4,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import hmac
 import uuid
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, UploadFile
@@ -22,9 +21,9 @@ app = FastAPI(title="DNS detection - admin training console")
 
 
 def admin(x_admin_token: str = Header(default="")):
-    if not S.admin_token_configured():
-        raise HTTPException(503, "Training administration is disabled: set a non-default ADMIN_TOKEN and restart the server.")
-    if not hmac.compare_digest(x_admin_token, S.ADMIN_TOKEN):
+    if not S.admin_access_enabled():
+        raise HTTPException(503, "Training administration is disabled: configure ADMIN_TOKEN or enable gateway analyst tokens and restart the server.")
+    if not S.verify_admin_token(x_admin_token):
         raise HTTPException(401, "Invalid admin token")
 
 
@@ -42,6 +41,8 @@ class TrainRequest(BaseModel):
     dataset: str
     train_path: Literal["A", "B", "both"] = "both"
     seed: int = 42
+    # Several seeds = one run per seed, trained one after another on the same split (the gate needs >= 3)
+    seeds: list[int] = []
     # demo trainer only
     n_estimators: int = 200
     epochs: int = 10
@@ -165,6 +166,12 @@ def project_files():
     return data.list_project_files()
 
 
+@app.get("/api/live-files", dependencies=[Depends(admin)])
+def live_files():
+    """The live model's training files, to start a "live model's data + new files" dataset from."""
+    return data.live_model_files()
+
+
 @app.post("/api/bundles", dependencies=[Depends(admin)])
 def create_bundle(r: BundleRequest):
     return guarded(data.create_bundle, r.name, [f.model_dump() for f in r.files])
@@ -190,7 +197,11 @@ def train(r: TrainRequest):
     check = guarded(data.validate_csv, r.dataset)
     if not check["ok"]:
         raise HTTPException(422, "; ".join(check["errors"]))
-    params = r.model_dump(exclude={"dataset", "train_path"})
+    params = r.model_dump(exclude={"dataset", "train_path", "seeds"})
+    seeds = list(dict.fromkeys(r.seeds)) or [r.seed]
+    if len(seeds) > jobs.MAX_SEEDS:
+        raise HTTPException(422, f"At most {jobs.MAX_SEEDS} seeds in one go.")
+    params["seed"] = seeds[0]
     kind = check.get("kind")
     if check.get("label_roles"):
         # every label value seen needs a role; the admin's choice wins over the suggestion
@@ -210,7 +221,11 @@ def train(r: TrainRequest):
             if not ev["ok"] or ev.get("kind") != "feature_table":
                 raise HTTPException(422, f"{r.eval_dataset} can't be used as test data: it is not a labelled feature table.")
             params["eval_path"] = str(data.dataset_path(r.eval_dataset))
+        if len(seeds) > 1:
+            return guarded(jobs.start_seed_runs, r.dataset, "features", params, "feature_table", seeds)
         return guarded(jobs.start_job, r.dataset, "features", params, "feature_table")
+    if len(seeds) > 1:
+        return guarded(jobs.start_seed_runs, r.dataset, r.train_path, params, "pipeline", seeds)
     return guarded(jobs.start_job, r.dataset, r.train_path, params)
 
 

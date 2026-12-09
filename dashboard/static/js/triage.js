@@ -16,10 +16,17 @@
     undetermined: "Undetermined: not enough information",
   };
   const FP_CLASSES = ["fp_model_logic", "fp_bad_data"];
-  const STATUS_CLS = {Open:"sev-High", Acknowledged:"ok", Investigating:"ok", Escalated:"bad", PendingApproval:"bad", Closed:""};
+  // Auto-triage is rule-based (dashboard/autotriage.py). One outcome per case: label, CSS class, glyph.
+  const OUTCOMES = {
+    closed: {label: "Auto-closed", glyph: "✓"},
+    route: {label: "Escalation recommended", glyph: "↑"},
+    review: {label: "Needs analyst", glyph: "○"},
+  };
+  const VIEWS = ["open", "mine", "routed", "auto_closed", "PendingApproval", "Open", "Acknowledged", "Investigating", "Escalated", "Closed", ""];
 
   const st = {
-    group: LS.get("tri_group", "source"), status: LS.get("tri_status", "open"), severity: LS.get("tri_sev", ""), q: "", mine: false,
+    group: LS.get("tri_group", "source"), status: LS.get("tri_status", "open"), severity: LS.get("tri_sev", ""), q: "",
+    mine: LS.get("tri_mine", "") === "1",
     offset: 0, limit: 50, selected: null, queue: null, view: null, skew: 0, analysts: [], tier: 0,
   };
   const deepLink = new URLSearchParams(location.search);
@@ -27,59 +34,74 @@
   if (/^c-[0-9a-f]{12}$/.test(linkedCase || "")){
     st.selected = linkedCase;
     st.group = ["source", "entity"].includes(deepLink.get("group")) ? deepLink.get("group") : "source";
-    st.status = ""; st.severity = "";
+    st.status = ""; st.severity = ""; st.mine = false;
   }
 
   const main = SOC.mount({active: "triage"});
   document.body.classList.add("soc-workbench", "soc-triage");
   const emptyCaseHtml = `<div class="case-empty" role="status">
-    <span class="case-empty-mark" aria-hidden="true">◎</span>
-    <span class="wb-kicker">CASE WORKSPACE</span>
-    <h2>Ready for the next case</h2>
-    <p>Select a case from the queue to review evidence, complete the checklist, and record a decision.</p>
-    <div class="case-empty-steps"><span>01 · Review signals</span><span>02 · Validate evidence</span><span>03 · Decide or escalate</span></div>
+    <span class="lbl">Case workspace</span>
+    <h2>Select a case</h2>
+    <p>Pick a row in the queue to review the evidence, complete the checklist and record a decision.</p>
+    <div class="case-empty-steps"><span>01 review signals</span><span>02 validate evidence</span><span>03 decide or escalate</span></div>
   </div>`;
   main.innerHTML = `
     <div class="page-head tri-head">
-      <div class="wb-title"><span class="wb-kicker"><span class="wb-live" aria-hidden="true"></span>SECURITY OPERATIONS / INVESTIGATE</span>
-        <h1>Triage workbench</h1><p class="subtitle">Prioritize the queue, validate evidence, and move each case to a defensible outcome.</p></div>
+      <h1>Triage <span class="crumb">/ case queue</span></h1>
+      <div class="me-line" id="me" aria-label="My shift"></div>
       <span class="right">
-        <label class="wb-actor">Acting as
-          <select id="actor" aria-label="Acting analyst"></select></label>
-        <button class="btn sec" id="btn-approvals" hidden>Approvals <b id="n-approvals">0</b></button>
-        <button class="btn sec" id="btn-handover">Shift handover</button>
-        <button class="btn sec" id="btn-help" title="Keyboard shortcuts (?)">?</button>
+        <button class="btn" id="btn-approvals" hidden>Approvals <b id="n-approvals">0</b></button>
       </span>
     </div>
-    <div class="me-strip" id="me" aria-label="My shift"></div>
-    <div class="tri-grid">
-      <section class="tri-col" aria-label="Case queue">
-        <div class="tri-col-title"><h2>Case queue</h2><span>Work by priority and due time</span></div>
-        <div class="counts" id="counts"></div>
-        <div class="qfilters">
-          <select id="f-group" aria-label="Group alerts by">
-            <option value="source">Group: host + detection type</option>
-            <option value="entity">Group: host + domain</option>
-          </select>
-          <select id="f-status" aria-label="Status">
-            <option value="open">Open cases</option><option value="">All</option>
-            <option value="Open">Open (untouched)</option><option value="Acknowledged">Acknowledged</option>
-            <option value="Investigating">Investigating</option>
-            <option value="PendingApproval">Pending approval</option><option value="Escalated">Escalated</option>
-            <option value="Closed">Closed</option>
-          </select>
-          <select id="f-sev" aria-label="Priority"><option value="">Any priority</option>
-            <option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select>
-          <input id="f-q" type="search" placeholder="Search host, domain, rule" aria-label="Search">
+    <section class="tri-panel kpis" id="kpis" aria-label="Auto-triage summary, last 24 hours"></section>
+    <div class="tri-top">
+      <section class="tri-panel" aria-label="Cases by detection">
+        <div class="p-head"><h2>Cases by detection</h2><span class="tag" id="bars-tag">current view</span></div>
+        <div class="bars" id="bars"></div>
+      </section>
+      <section class="tri-panel" aria-label="Outcome mix">
+        <div class="p-head"><h2>Outcome mix</h2><span class="tag">rule-based</span></div>
+        <div class="mix-body" id="mix"></div>
+      </section>
+    </div>
+    <div class="tri-grid" id="tri-grid">
+      <section class="tri-col tri-panel" aria-label="Case queue">
+        <div class="p-head qhead">
+          <h2>Case queue</h2>
+          <span class="tag queue-status" id="queue-status" role="status" aria-live="polite"><span id="queue-message">loading</span></span>
+          <button class="btn" type="button" id="queue-retry" hidden>Retry</button>
+          <span class="tag">sorted by priority</span>
+          <span class="qcounts" id="counts">—</span>
+          <div class="qfilters">
+            <select id="f-view" aria-label="Queue view">
+              <option value="open">Open cases</option><option value="mine">My cases</option>
+              <option value="routed">Escalation recommended</option><option value="auto_closed">Auto-closed</option>
+              <option value="PendingApproval">Pending approval</option>
+              <option value="Open">Open (untouched)</option><option value="Acknowledged">Acknowledged</option>
+              <option value="Investigating">Investigating</option><option value="Escalated">Escalated</option>
+              <option value="Closed">Closed</option><option value="">All cases</option>
+            </select>
+            <select id="f-group" aria-label="Group alerts by">
+              <option value="source">Group: host + detection type</option>
+              <option value="entity">Group: host + domain</option>
+            </select>
+            <select id="f-sev" aria-label="Severity"><option value="">All severities</option>
+              <option value="Critical">Critical</option><option value="High">High</option>
+              <option value="Medium">Medium</option><option value="Low">Low</option></select>
+            <input id="f-q" type="search" placeholder="Search host, domain, rule" aria-label="Search">
+          </div>
         </div>
-        <div class="queue-status" id="queue-status" role="status" aria-live="polite">
-          <span id="queue-message">Loading queue…</span>
-          <button class="btn sec" type="button" id="queue-retry" hidden>Retry</button>
+        <div class="qwrap" id="qwrap" tabindex="0">
+          <table class="qtable" role="grid" aria-label="Cases">
+            <thead><tr><th class="c-time" scope="col">First seen</th><th class="c-case" scope="col">Case</th><th class="c-sev" scope="col">Severity</th>
+              <th class="c-out" scope="col">Auto-triage outcome</th><th class="c-ml" scope="col">ML score</th><th class="c-st" scope="col">Status / owner</th></tr></thead>
+            <tbody id="qlist"><tr><td colspan="6" class="empty-cell">Loading…</td></tr></tbody>
+          </table>
         </div>
-        <div class="qlist" id="qlist" role="listbox" aria-label="Cases" tabindex="0"><div class="empty">Loading…</div></div>
         <div class="pager"><button id="p-prev" aria-label="Previous page">‹</button><span id="p-info">—</span><button id="p-next" aria-label="Next page">›</button></div>
       </section>
-      <section class="tri-col" aria-label="Case">
+      <section class="tri-col tri-panel case-col" aria-label="Case">
+        <button class="btn case-close" type="button" id="case-close" aria-label="Close case panel" title="Close case panel (Esc)">✕</button>
         <div class="case" id="case">${emptyCaseHtml}</div>
       </section>
     </div>
@@ -95,7 +117,7 @@
           <textarea id="c-comment" placeholder="e.g. Internal update service; names are product SKUs, not encoded data. Checked with the asset owner."></textarea></label>
         <div class="err" id="c-err"></div>
       </div>
-      <div class="df"><button class="btn sec" data-close>Cancel</button><button class="btn" id="c-submit">Close case</button></div>
+      <div class="df"><button class="btn" data-close>Cancel</button><button class="btn primary" id="c-submit">Close case</button></div>
     </dialog>
 
     <dialog id="dlg-esc" aria-labelledby="dlg-esc-h">
@@ -110,7 +132,7 @@
         <label>Recommended action <textarea id="e-rec" placeholder="e.g. Tier 2: confirm the process on the host, then request a block of the apex domain"></textarea></label>
         <div class="err" id="e-err"></div>
       </div>
-      <div class="df"><button class="btn sec" data-close>Cancel</button><button class="btn dng" id="e-submit">Escalate</button></div>
+      <div class="df"><button class="btn" data-close>Cancel</button><button class="btn primary" id="e-submit">Escalate</button></div>
     </dialog>
 
     <dialog id="dlg-declare" aria-labelledby="dlg-declare-h">
@@ -122,26 +144,19 @@
         <label>Why this is an incident <textarea id="d-reason" placeholder="State the observed activity, affected asset, and why it needs incident response."></textarea></label>
         <div class="err" id="d-err" role="alert"></div>
       </div>
-      <div class="df"><button class="btn sec" data-close>Cancel</button><button class="btn" id="d-submit">Declare incident</button></div>
+      <div class="df"><button class="btn" data-close>Cancel</button><button class="btn primary" id="d-submit">Declare incident</button></div>
     </dialog>
 
     <dialog id="dlg-release" aria-labelledby="dlg-release-h">
       <div class="dh" id="dlg-release-h">Release case back to the queue</div>
       <div class="db"><label>Next step for whoever picks it up <textarea id="r-next"></textarea></label></div>
-      <div class="df"><button class="btn sec" data-close>Cancel</button><button class="btn" id="r-submit">Release</button></div>
-    </dialog>
-
-    <dialog id="dlg-handover" aria-labelledby="dlg-handover-h">
-      <div class="dh" id="dlg-handover-h">Shift handover</div>
-      <div class="db" id="h-body">Loading…</div>
-      <div class="df"><a class="btn sec" href="/api/reports/handover?format=md" download>Download Markdown</a>
-        <button class="btn sec" data-close>Close</button><button class="btn" id="h-ack">Acknowledge handover</button></div>
+      <div class="df"><button class="btn" data-close>Cancel</button><button class="btn primary" id="r-submit">Release</button></div>
     </dialog>
 
     <dialog id="dlg-approvals" aria-labelledby="dlg-appr-h">
       <div class="dh" id="dlg-appr-h">Close requests waiting for approval (four-eyes)</div>
       <div class="db" id="a-body">Loading…</div>
-      <div class="df"><button class="btn sec" data-close>Close</button></div>
+      <div class="df"><button class="btn" data-close>Close</button></div>
     </dialog>
 
     <dialog id="dlg-help" aria-labelledby="dlg-help-h">
@@ -154,9 +169,9 @@
         <tr><td><span class="kbd">r</span></td><td>refresh</td></tr>
         <tr><td><span class="kbd">/</span></td><td>search</td></tr>
         <tr><td><span class="kbd">?</span></td><td>this help</td></tr>
-        <tr><td><span class="kbd">Esc</span></td><td>close a dialog</td></tr>
+        <tr><td><span class="kbd">Esc</span></td><td>close a dialog or the case panel</td></tr>
       </table><div class="nag">Shortcuts are ignored while you are typing in a field.</div></div>
-      <div class="df"><button class="btn sec" data-close>Close</button></div>
+      <div class="df"><button class="btn" data-close>Close</button></div>
     </dialog>`;
 
   /* ── helpers ─────────────────────────────── */
@@ -198,8 +213,29 @@
     }
   }
   setInterval(tickSla, 1000);
-  function chipStatus(s){ return `<span class="chip ${STATUS_CLS[s] || ""}">${esc(s === "PendingApproval" ? "Pending approval" : s)}</span>`; }
-  function chipSev(s){ return `<span class="chip sev-${esc(s)}">${esc(s)}</span>`; }
+  function chipStatus(s){ return `<span class="st">${esc(s === "PendingApproval" ? "Pending approval" : s)}</span>`; }
+  function chipSev(s){ return `<span class="sev sev-${esc(s)}">${esc(s)}</span>`; }
+  // Which auto-triage outcome a case has. "rule" is the rule id only (AT-CLOSE-1, AT-ROUTE-1, AT-REVIEW).
+  function outcomeOf(c){
+    const a = c.auto || {};
+    const rule = a.rule ? String(a.rule).split(":")[0].trim() : "";
+    if (c.auto_closed) return {kind: "closed", rule};
+    if (a.overridden_by) return {kind: "review", rule: rule ? rule + " overridden" : "overridden"};
+    if (a.action === "route") return {kind: "route", rule};
+    if (a.action === "auto_close" && c.status === "Closed") return {kind: "closed", rule};
+    return {kind: "review", rule: a.action === "review" ? rule : ""};
+  }
+  function chipOutcome(kind){
+    const o = OUTCOMES[kind];
+    return `<span class="out ${kind}">${esc(o.label)}</span>`;
+  }
+  function shortDate(iso){
+    const d = iso ? new Date(iso) : null;
+    if (!d || isNaN(d.getTime())) return "—";
+    const p = n=>String(n).padStart(2, "0");
+    return `${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  const fmtInt = n => Number.isFinite(Number(n)) ? Number(n).toLocaleString("en-US") : "—";
   // In-flight guard (audit fix F3): the same request can't be sent again while it is still running,
   // so a double-click or a repeated key press does not write twice.
   const inFlight = new Set();
@@ -235,13 +271,8 @@
   /* ── actor selector + my shift ───────────── */
   SOC.analysts().then(list=>{
     st.analysts = list;
-    const sel = $("actor");
-    sel.innerHTML = list.map(a=>`<option value="${esc(a.id)}">${esc(a.name)} · ${esc(a.role)}</option>`).join("");
-    sel.disabled = list.length === 1;
     if (!list.some(a=>a.id === actor()) && list.length) SOC.setActor(list[0].id);
-    sel.value = actor();
     applyTier();
-    sel.addEventListener("change", ()=>{ SOC.setActor(sel.value); applyTier(); refreshAll(); toast("Now acting as " + sel.value); });
   });
   function applyTier(){
     const me = st.analysts.find(a=>a.id === actor());
@@ -253,14 +284,93 @@
     try {
       const m = await SOC.apiGET("/api/triage/me?hours=8&actor=" + encodeURIComponent(actor()));
       const mtta = m.mtta_seconds && m.mtta_seconds.median != null ? dur(m.mtta_seconds.median) : "—";
-      $("me").innerHTML = [
-        ["My open cases", m.open_owned], ["Claimed", m.claimed], ["Closed", m.closed],
-        ["Close requests", m.close_requested], ["Escalated", m.escalated], ["My MTTA (median)", mtta],
-        ...(m.tier >= 2 ? [["Approved / rejected", `${m.approved} / ${m.rejected}`]] : []),
-      ].map(([k,v])=>`<span class="m"><b>${esc(v)}</b>${esc(k)}</span>`).join("")
-        + `<span class="m" style="color:var(--muted)">last 8 h · ${esc(m.actor)} (Tier ${esc(m.tier)})</span>`;
+      $("me").innerHTML = `<span class="lbl">My shift · 8 h</span>` + [
+        ["open", m.open_owned], ["claimed", m.claimed], ["closed", m.closed],
+        ["close requests", m.close_requested], ["escalated", m.escalated], ["MTTA median", mtta],
+        ...(m.tier >= 2 ? [["approved / rejected", `${m.approved} / ${m.rejected}`]] : []),
+      ].map(([k,v])=>`<span><b>${esc(v)}</b> ${esc(k)}</span>`).join("");
     } catch(e){ /* optional strip */ }
   }
+
+  /* ── KPI strip + outcome mix (GET /api/metrics, auto_triage block) ── */
+  function renderAuto(m){
+    const at = m && m.auto_triage, f = at && at.funnel;
+    if (!f) throw new Error("no auto-triage metrics");
+    const hours = Number(m.window_hours) || 24;
+    const tile = (label, value, sub, cls, title) => `<div class="kpi"${title ? ` title="${esc(title)}"` : ""}>
+      <span class="lbl">${esc(label)}</span><span class="val ${cls || ""}">${esc(value)}</span><span class="sub">${sub}</span></div>`;
+    $("kpis").innerHTML = [
+      tile("Alerts ingested", fmtInt(f.alerts_ingested), `last ${esc(hours)} h`),
+      tile("Cases", fmtInt(f.cases), "host + domain groups", "", "Auto-triage works on host + domain cases, so this can differ from the queue total in the other grouping."),
+      tile("Auto-closed", fmtInt(f.auto_closed_cases), `${esc(fmtInt(f.auto_closed_alerts))} alerts closed, reversible`, "closed"),
+      tile("Escalation recommended", fmtInt(f.routed_cases), "an analyst still decides", "route"),
+      tile("Needs analyst", fmtInt(f.needs_review_cases), "left in the queue"),
+      tile("Analyst hours saved", "~" + Number(at.analyst_hours_saved || 0).toLocaleString("en-US", {maximumFractionDigits: 1}) + " h",
+        `<span class="est">estimate</span> · ${esc(at.minutes_saved_per_case)} min per case`, "", at.note),
+    ].join("") + (at.enabled ? "" : `<div class="kpis-note">Auto-triage is switched off; these numbers are from earlier runs.</div>`);
+
+    // donut: circumference 100 (r = 15.9155), 1.2 units of gap between segments
+    const parts = [["closed", f.auto_closed_cases], ["route", f.routed_cases], ["review", f.needs_review_cases]]
+      .map(([kind, n])=>({kind, n: Math.max(0, Number(n) || 0)}));
+    const total = parts.reduce((a, x)=>a + x.n, 0);
+    const pct = n => total ? (100 * n / total).toFixed(1) + "%" : "—";
+    const shown = parts.filter(x=>x.n > 0), gap = shown.length > 1 ? 1.2 : 0;
+    let at0 = 0;
+    const arcs = shown.map(x=>{
+      const len = 100 * x.n / total;
+      const arc = `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--out-${x.kind})" stroke-width="5.6"
+        stroke-dasharray="${Math.max(len - gap, .4).toFixed(2)} ${(100 - Math.max(len - gap, .4)).toFixed(2)}" stroke-dashoffset="${(25 - at0).toFixed(2)}">
+        <title>${esc(OUTCOMES[x.kind].label)}: ${esc(x.n)} cases (${esc(pct(x.n))})</title></circle>`;
+      at0 += len;
+      return arc;
+    }).join("");
+    const summary = parts.map(x=>`${OUTCOMES[x.kind].label} ${x.n} (${pct(x.n)})`).join(", ");
+    $("mix").innerHTML = `<svg viewBox="0 0 42 42" role="img" aria-label="${esc("Outcome mix of " + total + " cases: " + summary)}">
+        <circle cx="21" cy="21" r="15.9155" fill="none" stroke="var(--line)" stroke-width="5.6"></circle>${arcs}
+        <text class="n" x="21" y="22" text-anchor="middle">${esc(fmtInt(total))}</text><text class="c" x="21" y="26.6" text-anchor="middle">CASES</text></svg>
+      <div class="mix-legend">${parts.map(x=>`<div><span class="sw ${x.kind}" aria-hidden="true"></span><span class="k">${esc(OUTCOMES[x.kind].label)}</span>
+        <span class="n">${esc(fmtInt(x.n))}</span><span class="p">${esc(pct(x.n))}</span></div>`).join("")}</div>`;
+  }
+  let barsHtml = "";
+  function renderBars(q){
+    const by = new Map();
+    for (const c of q.cases){
+      const kind = outcomeOf(c).kind;
+      for (const r of (Array.isArray(c.rules) && c.rules.length ? c.rules : ["(no rule)"])){
+        const e = by.get(r) || {closed: 0, review: 0, route: 0};
+        e[kind]++; by.set(r, e);
+      }
+    }
+    const items = [...by].map(([name, e])=>({name: String(name), ...e, total: e.closed + e.review + e.route}))
+      .sort((a, b)=>b.total - a.total || a.name.localeCompare(b.name)).slice(0, 12);
+    const tag = `current view · ${q.cases.length} of ${q.total} cases`;
+    if ($("bars-tag").textContent !== tag) $("bars-tag").textContent = tag;
+    let html;
+    if (!items.length) html = `<div class="bars-empty">No cases in this view.</div>`;
+    else {
+      const max = Math.max(...items.map(i=>i.total));
+      const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000].find(x=>max / x <= 4) || Math.ceil(max / 4);
+      const top = Math.ceil(max / step) * step;
+      const ticks = []; for (let t = 0; t <= top; t += step) ticks.push(t);
+      const seg = (i, kind) => i[kind] ? `<span class="seg ${kind}" style="flex-grow:${i[kind]}"></span>` : "";
+      const tip = i => `${i.name}: ${i.total} cases (${i.closed} auto-closed, ${i.route} escalation recommended, ${i.review} needs analyst)`;
+      html = `<div class="bars-plot" role="img" aria-label="${esc("Cases by detection rule and auto-triage outcome. " + items.map(tip).join(". "))}">
+          ${ticks.map(t=>`<span class="grid" style="bottom:${(100 * t / top).toFixed(2)}%"><i>${esc(t)}</i></span>`).join("")}
+          <div class="bars-cols">${items.map(i=>`<div class="bar-col" title="${esc(tip(i))}">
+            <div class="bar-stack" style="height:${(100 * i.total / top).toFixed(2)}%">${seg(i, "route")}${seg(i, "review")}${seg(i, "closed")}</div>
+            <span class="bar-x">${esc(i.name)}</span></div>`).join("")}</div>
+        </div>
+        <div class="bars-legend"><span><span class="sw closed"></span>auto-closed</span><span><span class="sw review"></span>needs analyst</span>
+          <span><span class="sw route"></span>escalation recommended</span><span class="note">a case counts under each of its rules</span></div>`;
+    }
+    if (html !== barsHtml){ barsHtml = html; $("bars").innerHTML = html; }
+  }
+  SOC.pollJSON("/api/metrics?hours=24", renderAuto, 15000, error=>{
+    if (error && !$("kpis").children.length){
+      $("kpis").innerHTML = `<div class="kpis-note">Auto-triage summary is not available (${esc(error.message)}).</div>`;
+      $("mix").textContent = "—";
+    }
+  });
 
   /* ── queue ───────────────────────────────── */
   function queueUrl(){
@@ -271,27 +381,36 @@
     if (st.mine) p.set("mine", "1");
     return "/api/triage/queue?" + p.toString();
   }
+  function setOption(sel, value, text){
+    const o = Array.from(sel.options).find(x=>x.value === value);
+    if (o && o.textContent !== text) o.textContent = text;
+  }
+  // The counts that used to be a second row of filter chips now sit in the option labels; the totals are plain text.
   function renderCounts(q){
-    const c = q.counts;
-    const btn = (id, label, n, on) => `<button class="cnt ${on ? "on" : ""}" aria-pressed="${on}" data-cnt="${id}">${esc(label)}<b>${esc(n)}</b></button>`;
-    $("counts").innerHTML = [
-      btn("mine", "My queue", c.mine, st.mine),
-      `<span class="cnt">Unassigned<b>${esc(c.unassigned)}</b></span>`,
-      `<span class="cnt ${c.sla_breached ? "bad" : ""}">SLA breached<b>${esc(c.sla_breached)}</b></span>`,
-      btn("pending", "Pending approval", c.pending_approval, st.status === "PendingApproval"),
-      ...["Critical","High","Medium","Low"].filter(s=>c.by_severity[s]).map(s=>btn("sev:"+s, s, c.by_severity[s], st.severity === s)),
-      `<span class="cnt" style="cursor:default">${esc(c.total)} cases · ${esc(c.alerts)} alerts</span>`,
-    ].join("");
+    const c = q.counts, view = $("f-view"), sev = $("f-sev");
+    setOption(view, "mine", `My cases (${c.mine})`);
+    setOption(view, "routed", `Escalation recommended (${c.routed || 0})`);
+    setOption(view, "auto_closed", `Auto-closed (${c.auto_closed || 0})`);
+    setOption(view, "PendingApproval", `Pending approval (${c.pending_approval})`);
+    for (const s of ["Critical", "High", "Medium", "Low"]) setOption(sev, s, `${s} (${c.by_severity[s] || 0})`);
+    const text = `${c.total} cases · ${c.alerts} alerts · ${c.unassigned} unassigned · ${c.sla_breached} past SLA`;
+    if ($("counts").textContent !== text) $("counts").textContent = text;
     $("n-approvals").textContent = c.pending_approval;
   }
   function rowHtml(c){
     const shared = c.source_flags && c.source_flags.shared;
-    const mode = c.suggestion === "escalate" ? "Escalate suggested" : c.suggestion === "close" ? "Close suggested" : "Review needed";
-    return `<div class="qrow ${c.key === st.selected ? "sel" : ""}" role="option" aria-selected="${c.key === st.selected}" data-case="${esc(c.key)}" tabindex="-1">
-      <div class="qrow-top">${chipSev(c.priority)}<span class="t" title="${esc(c.label)}">${esc(c.label)}</span>${chipStatus(c.status)}</div>
-      <div class="qrow-identity">${shared ? '<span class="warnip" title="Shared source IP">⚠ </span>' : ""}${esc(c.client)} · ${esc(c.members)} alert${c.members === 1 ? "" : "s"}</div>
-      <div class="qrow-bottom"><span>Owner: ${esc(c.owner || "unassigned")}</span><span class="qrow-signal">${esc(mode)}</span>${slaHtml(c, c.owner ? "triage" : "ack")}</div>
-    </div>`;
+    const out = outcomeOf(c);
+    const sla = c.triage_breached ? "Triage SLA breached" : (c.ack_breached && !c.owner) ? "Acknowledge SLA breached" : "";
+    const ml = typeof c.ml_max === "number" ? c.ml_max.toFixed(2) : "—";
+    return `<tr class="qrow ${c.key === st.selected ? "sel" : ""}" aria-selected="${c.key === st.selected}" data-case="${esc(c.key)}" tabindex="-1">
+      <td class="c-time mono" title="${esc(SOC.fmtDate(c.first_seen_at))}">${esc(shortDate(c.first_seen_at))}</td>
+      <td class="c-case"><span class="t" title="${esc(c.label)}">${esc(c.label)}</span>
+        <span class="l2">${shared ? '<span class="warnip" title="Shared source IP">⚠ shared </span>' : ""}${esc(c.client)} · ${esc(c.members)} alert${c.members === 1 ? "" : "s"}</span></td>
+      <td class="c-sev">${chipSev(c.priority)}</td>
+      <td class="c-out">${chipOutcome(out.kind)}<span class="l2">${esc(out.rule)}</span></td>
+      <td class="c-ml mono" title="Highest combined ML score of the alerts in this case">${esc(ml)}</td>
+      <td class="c-st"><span class="stx">${esc(c.status === "PendingApproval" ? "Pending approval" : c.status)}</span><span class="l2">${esc(c.owner || "unassigned")}</span>${sla ? `<span class="slamark" title="${esc(sla)}" aria-label="${esc(sla)}">! SLA</span>` : ""}</td>
+    </tr>`;
   }
   function renderQueue(q){
     if (!q || !Array.isArray(q.cases) || !Number.isSafeInteger(q.total) || q.total < 0 ||
@@ -306,8 +425,9 @@
     st.queue = q;
     st.skew = q.now - Date.now()/1000;
     renderCounts(q);
+    renderBars(q);
     SOC.patchList($("qlist"), q.cases, c=>c.key, rowHtml,
-      `<div class="empty">No cases match. ${st.status === "open" ? "Nothing open — good shift." : ""}</div>`);
+      `<tr><td colspan="6" class="empty-cell">No cases match. ${st.status === "open" && !st.mine ? "Nothing open — good shift." : ""}</td></tr>`);
     const page = Math.floor(st.offset / st.limit) + 1, pages = Math.max(Math.ceil(q.total / st.limit), 1);
     $("p-info").textContent = `Page ${page} of ${pages} · ${q.total} matching`;
     $("p-prev").disabled = st.offset <= 0;
@@ -320,44 +440,57 @@
   const poller = SOC.pollJSON(queueUrl, renderQueue, 5000, error=>{
     const retry = $("queue-retry");
     $("queue-status").classList.toggle("bad", !!error);
-    if (!error && document.activeElement === retry) $("qlist").focus();
+    if (!error && document.activeElement === retry) $("qwrap").focus();
     retry.hidden = !error;
     if (error){
-      const message = st.queue && queueUpdated ? "Queue stale since " + queueUpdated.toLocaleTimeString() + ". Showing saved results." : "Could not load the queue.";
+      const message = st.queue && queueUpdated ? "stale since " + queueUpdated.toLocaleTimeString() : "offline";
+      $("queue-status").title = st.queue ? "Showing saved results." : "Could not load the queue.";
       if ($("queue-message").textContent !== message) $("queue-message").textContent = message;
       if (!st.queue) $("qlist").textContent = "";
     } else {
       queueUpdated = new Date();
-      $("queue-message").textContent = "Updated " + queueUpdated.toLocaleTimeString();
+      if ($("queue-message").textContent !== "live") $("queue-message").textContent = "live";
+      $("queue-status").title = "Updated " + queueUpdated.toLocaleTimeString() + " · refreshes every 5 s";
     }
   });
   $("queue-retry").addEventListener("click", ()=>poller.refresh());
   function refreshAll(){ poller.refresh(); }
 
+  if (!VIEWS.includes(st.status)) st.status = "open";
   $("f-group").value = st.group;
-  $("f-status").value = st.status;
+  $("f-view").value = st.mine ? "mine" : st.status;
   $("f-sev").value = st.severity;
   $("f-group").addEventListener("change", e=>{ st.group = e.target.value; LS.set("tri_group", st.group); st.offset = 0; st.selected = null; showEmpty(); refreshAll(); });
-  $("f-status").addEventListener("change", e=>{ st.status = e.target.value; LS.set("tri_status", st.status); st.offset = 0; refreshAll(); });
+  $("f-view").addEventListener("change", e=>{
+    st.mine = e.target.value === "mine";
+    st.status = st.mine ? "open" : e.target.value;
+    LS.set("tri_status", st.status); LS.set("tri_mine", st.mine ? "1" : "");
+    st.offset = 0; refreshAll();
+  });
   $("f-sev").addEventListener("change", e=>{ st.severity = e.target.value; LS.set("tri_sev", st.severity); st.offset = 0; refreshAll(); });
   let qTimer = null;
   $("f-q").addEventListener("input", e=>{ clearTimeout(qTimer); qTimer = setTimeout(()=>{ st.q = e.target.value.trim(); st.offset = 0; refreshAll(); }, 250); });
   $("p-prev").addEventListener("click", ()=>{ st.offset = Math.max(0, st.offset - st.limit); refreshAll(); });
   $("p-next").addEventListener("click", ()=>{ st.offset += st.limit; refreshAll(); });
-  $("counts").addEventListener("click", e=>{
-    const b = e.target.closest("[data-cnt]"); if (!b) return;
-    const k = b.dataset.cnt;
-    if (k === "mine") st.mine = !st.mine;
-    else if (k === "pending") st.status = st.status === "PendingApproval" ? "open" : "PendingApproval";
-    else if (k.startsWith("sev:")) st.severity = st.severity === k.slice(4) ? "" : k.slice(4);
-    $("f-status").value = st.status; $("f-sev").value = st.severity;
-    LS.set("tri_status", st.status); LS.set("tri_sev", st.severity);
-    st.offset = 0; refreshAll();
-  });
   $("qlist").addEventListener("click", e=>{
     const r = e.target.closest("[data-case]"); if (r) select(r.dataset.case);
   });
+  function setSplit(on){
+    const grid = $("tri-grid");
+    if (grid.classList.contains("split") === on) return;
+    grid.classList.toggle("split", on);
+    if (on) grid.scrollIntoView({block: "start"});
+  }
+  function closeCase(){
+    st.selected = null;
+    for (const el of $("qlist").querySelectorAll(".qrow.sel")){ el.classList.remove("sel"); el.setAttribute("aria-selected", "false"); }
+    showEmpty();
+    $("qwrap").focus({preventScroll: true});
+  }
+  $("case-close").addEventListener("click", closeCase);
+  if (st.selected) setSplit(true);
   function select(key){
+    setSplit(true);
     if (st.selected !== key){
       st.view = null; st.changed = null;
       $("case").innerHTML = '<div class="empty" role="status">Loading case…</div>';
@@ -380,7 +513,7 @@
   }
 
   /* ── case pane ───────────────────────────── */
-  function showEmpty(){ $("case").innerHTML = emptyCaseHtml; st.view = null; caseSig = ""; st.changed = null; }
+  function showEmpty(){ setSplit(false); $("case").innerHTML = emptyCaseHtml; st.view = null; caseSig = ""; st.changed = null; }
   // History entries another analyst added to the open case since it was last shown (newest last).
   const histSig = h=>`${h.timestamp}|${h.action}|${h.actor}`;
   function othersChanges(prev, next){
@@ -438,52 +571,98 @@
     if (item.kind === "caution") return r ? ['yes', "!"] : ['no', "✗"];
     return r ? ['yes', "✓"] : ['no', "✗"];
   }
+  // The escalate handler stores next_step as "Tier 2: " + the recommended action, and the auto-triage
+  // draft already starts with "Tier 2:", so the stored text can read "Tier 2: Tier 2: ...". Show it once.
+  function cleanNextStep(text){
+    return String(text || "").replace(/^(?:\s*Tier 2:\s*){2,}/i, "Tier 2: ").trim();
+  }
+  // One recommendation block: the auto-triage record (rule, reason, trail) when there is one, otherwise the
+  // checklist suggestion. Both come from fixed rules, not from a model.
+  function recommendation(v){
+    const c = v.case, sg = v.suggestion, at = v.auto_triage && v.auto_triage.action ? v.auto_triage : null;
+    let kind, title;
+    if (at && at.overridden_by){ kind = "review"; title = `Auto-triage decision overridden by ${at.overridden_by}`; }
+    else if (at && at.action === "auto_close"){ kind = "closed"; title = ""; }
+    else if (at && at.action === "route"){ kind = "route"; title = ""; }
+    else if (sg.action === "escalate"){ kind = "route"; title = "Suggested by the checklist"; }
+    else if (sg.action === "close"){ kind = "review"; title = "Checklist suggests closing"; }
+    else { kind = "review"; title = ""; }
+    // the single action the decision rail makes prominent
+    const done = ["Closed", "Escalated", "PendingApproval"].includes(c.status);
+    let act = null;
+    if (!done && !(at && at.overridden_by)){
+      if ((kind === "route" || sg.action === "escalate") && can("escalate")) act = "escalate";
+      else if (sg.action === "close" && can("close")) act = "close";
+    }
+    if (!act && !done && !c.owner && can("claim")) act = "claim";
+    return {kind, title, at, act};
+  }
+  function recommendationHtml(v, rec){
+    const c = v.case, sg = v.suggestion, at = rec.at;
+    const ids = [...(sg.tunnel_indicators || []), ...(sg.benign_indicators || [])];
+    const signals = ids.map(id=>v.checklist.find(item=>item.id === id)).filter(Boolean).map(item=>item.label);
+    if (typeof c.ml_max === "number") signals.push(`ML score max ${c.ml_max.toFixed(2)}`);
+    const steps = at && Array.isArray(at.steps) ? at.steps : [];
+    const next = cleanNextStep(c.next_step);
+    const [ruleId, ...ruleRest] = String(at && at.rule || "").split(":");
+    const foot = at && at.action === "auto_close" ? "No analyst verdict is recorded for an automatic close, so it is never used as a training label."
+      : at && at.action === "route" ? "Nothing was escalated automatically; an analyst decides."
+      : "This is a suggestion from the checks and ML data below; only an analyst can decide the outcome.";
+    return `<section class="reco" aria-label="Recommendation">
+      <div class="reco-head">${chipOutcome(rec.kind)}${rec.title ? `<strong>${esc(rec.title)}</strong>` : ""}
+        <span class="lbl">${at ? "Auto-triage · " + esc(SOC.fmtDate(at.at)) : "Checklist suggestion"}</span></div>
+      <dl>
+        <dt class="lbl">Rule</dt><dd>${at ? `<span class="rule-id">${esc(ruleId.trim())}</span>${ruleRest.length ? " · " + esc(ruleRest.join(":").trim()) : ""}`
+          : "No auto-triage record for this case in this grouping."}</dd>
+        <dt class="lbl">Reason</dt><dd>${esc(at && at.reason ? at.reason : sg.text)}</dd>
+        <dt class="lbl">Evidence</dt><dd><div class="signals">${signals.length ? signals.map(x=>`<span class="pill2">${esc(x)}</span>`).join("") : "No decisive signal yet"}</div></dd>
+        ${next && next !== "Auto-triage: escalation recommended" ? `<dt class="lbl">Next step</dt><dd>${esc(next)}</dd>` : ""}
+      </dl>
+      <div class="reco-foot">${esc(foot)}
+        ${can("reopen") ? `<div><button class="btn" data-act="reopen" title="Undo the automatic close and return the case to the queue">Reopen case</button></div>` : ""}</div>
+      ${steps.length ? `<details><summary>Investigation trail (${esc(steps.length)} steps)</summary>
+        <ol class="trail">${steps.map(x=>`<li><b>${esc(x.step)}</b> <span class="q">· ${esc(x.query)}</span><div class="r">${esc(x.result)}</div></li>`).join("")}</ol></details>` : ""}
+    </section>`;
+  }
   function renderCase(v){
-    const c = v.case, ev = v.evidence, ml = v.ml, sg = v.suggestion;
+    const c = v.case, ev = v.evidence, ml = v.ml;
     const kv = (k, val) => `<span class="k">${esc(k)}</span><span class="v">${val}</span>`;
     const fmtObj = o => Object.entries(o || {}).map(([k,n])=>`<span class="pill2">${esc(k)} ${esc(n)}</span>`).join("") || "—";
     const maxTl = Math.max(1, ...ev.timeline.map(t=>t.count));
-    const score = s => s ? `${esc(s.max)} max · ${esc(s.mean)} mean (n=${esc(s.n)})` : "—";
+    const score = x => x ? `${esc(x.max)} max · ${esc(x.mean)} mean (n=${esc(x.n)})` : "—";
     const pend = v.close_request && v.close_request.status === "pending" ? v.close_request : null;
     const missing = v.checklist.filter(item=>item.kind === "manual" && item.required && !item.checked);
-    const indicatorIds = [...(sg.tunnel_indicators || []), ...(sg.benign_indicators || [])];
-    const indicators = indicatorIds.map(id=>v.checklist.find(item=>item.id === id)).filter(Boolean);
-    const assessment = sg.action === "escalate" ? "Escalation suggested" : sg.action === "close" ? "Closure suggested" : "Review required";
+    const rec = recommendation(v);
+    const ACTS = {claim: "Claim", close: "Close", escalate: "Escalate"};
+    const btn = (act, label, title, key) => `<button class="btn ${rec.act === act ? "primary" : ""}" data-act="${act}" title="${esc(title)}" ${can(act) ? "" : "disabled"}>${label}${key ? `<span class="kbd">${key}</span>` : ""}</button>`;
     $("case").innerHTML = `
       <header class="case-overview">
-        <span class="case-key">Case ${esc(c.key)}</span>
+        <span class="lbl">Case ${esc(c.key)}</span>
         <h2>${esc(c.label)}</h2>
         <div class="case-facts">${chipSev(c.priority)} ${chipStatus(c.status)}
           <span class="pill2">${esc(c.client)}</span><span class="pill2">${esc(c.members)} alerts (${esc(c.open_members)} open)</span>
-          <span class="pill2">Owner: ${esc(c.owner || "unassigned")}</span>
+          <span class="pill2">owner ${esc(c.owner || "unassigned")}</span>
           ${slaHtml(c, "ack")} ${slaHtml(c, "triage")}
         </div>
       </header>
       ${st.changed ? `<div class="banner changed" role="status"><b>Case changed while you had it open.</b>
         ${esc(st.changed.actor)}: ${esc(st.changed.action)} at ${esc(SOC.fmtDate(st.changed.at))}${st.changed.count > 1 ? ` (+${esc(st.changed.count - 1)} more)` : ""}.
-        Re-check the status and owner before you act. <button class="btn sec" data-act="ackchange" style="margin-left:6px">Got it</button></div>` : ""}
+        Re-check the status and owner before you act. <div class="banner-acts"><button class="btn" data-act="ackchange">Got it</button></div></div>` : ""}
       <div class="case-layout">
         <div class="case-main">
           <div class="case-brief">
-            <span class="eyebrow">Case brief</span>
             <p>${esc(c.members)} ${c.members === 1 ? "alert" : "alerts"} for ${esc(c.client)}. DNS evidence contains ${esc(ev.total_queries)} queries across ${esc(ev.distinct_names)} distinct names. Review the signals and confirm the affected endpoint before deciding.</p>
-            ${c.incident_id ? `<a class="incident-context-link" href="/incidents?id=${encodeURIComponent(c.incident_id)}">View linked incident ${esc(c.incident_id)} ↗</a>` : ""}
-            <div class="brief-facts"><span>Priority: <b>${esc(c.priority)}</b> from the highest member alert</span>
-              <span>First seen: <b>${esc(SOC.fmtDate(c.first_seen_at))}</b></span>
-              <span>Asset impact: <b>not recorded</b></span></div>
+            ${c.incident_id ? `<span class="incident-context-link">Linked incident ${esc(c.incident_id)}</span>` : ""}
+            <div class="brief-facts"><span>Priority <b>${esc(c.priority)}</b> from the highest member alert</span>
+              <span>First seen <b>${esc(SOC.fmtDate(c.first_seen_at))}</b></span>
+              <span>Asset impact <b>not recorded</b></span></div>
           </div>
           ${v.source.warning ? `<div class="banner"><span class="warnip">⚠ Shared source.</span> ${esc(v.source.warning)}</div>` : ""}
           ${pend ? `<div class="banner"><b>Close requested</b> by ${esc(pend.requested_by)} as <b>${esc(CLASS_LABELS[pend.classification] || pend.classification)}</b>: “${esc(pend.comment)}”
-            ${can("approve") ? `<div style="margin-top:6px;display:flex;gap:6px"><button class="btn" data-act="approve">Approve and close</button><button class="btn sec" data-act="reject">Reject</button></div>`
-              : `<div style="color:var(--muted);margin-top:4px">Waiting for a Tier 2 analyst other than the requester.</div>`}</div>` : ""}
-          ${c.next_step ? `<div class="banner"><b>Next step:</b> ${esc(c.next_step)}</div>` : ""}
-          <div class="assessment ${esc(sg.action)}" aria-label="Automated assessment">
-            <span class="eyebrow">Automated assessment</span><strong>${esc(assessment)}</strong>
-            <p>${esc(sg.text)}</p>
-            <div class="assessment-signals">${indicators.length ? indicators.map(item=>`<span>${esc(item.label)}</span>`).join("") : '<span>No decisive signal yet</span>'}</div>
-            <small>Based on the checks and ML data below. This is a suggestion; only an analyst can decide the outcome.</small>
-          </div>
-      <h3 class="case-section" id="case-evidence">Evidence <span style="color:var(--muted);font-weight:400;font-size:11.5px">· ${esc(ev.source)}</span></h3>
+            ${can("approve") ? `<div class="banner-acts"><button class="btn primary" data-act="approve">Approve and close</button><button class="btn" data-act="reject">Reject</button></div>`
+              : `<div class="wait">Waiting for a Tier 2 analyst other than the requester.</div>`}</div>` : ""}
+          ${recommendationHtml(v, rec)}
+      <h3 class="case-section" id="case-evidence">Evidence <span class="aside">· ${esc(ev.source)}</span></h3>
       <div class="kvtable">
         ${kv("Queries", `${esc(ev.total_queries)} total · ${esc(ev.distinct_names)} distinct names`)}
         ${kv("Busiest 5 min", `${esc(ev.max_5min_queries)} queries · ${esc(ev.max_5min_distinct)} distinct`)}
@@ -497,12 +676,12 @@
         ${kv("ATT&CK", (ev.techniques || []).map(t=>`<span class="pill2">${esc(t)}</span>`).join("") || "—")}
         ${ev.zscores.max ? kv("Strongest Z-score", `${esc(ev.zscores.max.feature)} z=${esc(ev.zscores.max.z)} (value ${esc(ev.zscores.max.value)}, baseline ${esc(ev.zscores.max.baseline_mean)}) · ${esc(ev.zscores.count)} Z-score alerts`) : ""}
       </div>
-      ${ev.timeline.length > 1 ? `<div style="margin-top:8px;color:var(--muted);font-size:11px">Queries per minute</div>
+      ${ev.timeline.length > 1 ? `<div class="cap">Queries per minute</div>
         <div class="tl" role="img" aria-label="Queries per minute">${ev.timeline.map(t=>`<span style="height:${Math.max(4, 100*t.count/maxTl).toFixed(0)}%" title="${esc(t.minute)}: ${esc(t.count)}"></span>`).join("")}</div>` : ""}
-      <div style="margin-top:8px;color:var(--muted);font-size:11px">Longest names</div>
-      <div class="samples">${ev.samples.map(s=>`<div>${esc(s)}</div>`).join("") || "—"}</div>
+      <div class="cap">Longest names</div>
+      <div class="samples">${ev.samples.map(x=>`<div>${esc(x)}</div>`).join("") || "—"}</div>
 
-      <h3 class="case-section" id="case-checklist">DNS-tunnel checklist <span style="color:var(--muted);font-weight:400;font-size:11.5px">· ${esc(c.checklist_done)}/${esc(c.checklist_total)} done · ✓ indicator present, ✗ absent, – no data</span></h3>
+      <h3 class="case-section" id="case-checklist">DNS-tunnel checklist <span class="aside">· ${esc(c.checklist_done)}/${esc(c.checklist_total)} done · ✓ indicator present, ✗ absent, – no data</span></h3>
       <div id="checklist">${v.checklist.map(item=>{
         const [cls, sym] = icon(item);
         const detail = item.kind === "manual"
@@ -510,11 +689,11 @@
           : esc((item.auto && item.auto.detail) || "");
         const box = item.kind === "manual"
           ? `<label><input type="checkbox" data-check="${esc(item.id)}" ${item.checked ? "checked" : ""} ${can("checklist") ? "" : "disabled"}> ${esc(item.label)}</label>${item.required ? '<span class="req">required</span>' : ""}`
-          : esc(item.label) + (item.kind === "benign" ? ' <span style="color:var(--cyan);font-size:11px">(benign sign)</span>' : item.kind === "caution" ? ' <span style="color:var(--orange);font-size:11px">(caution)</span>' : "");
+          : esc(item.label) + (item.kind === "benign" ? '<span class="kind">benign sign</span>' : item.kind === "caution" ? '<span class="kind">caution</span>' : "");
         return `<div class="chk"><span class="ic ${cls}" aria-hidden="true">${sym}</span><span>${box}</span><span class="d">${detail}</span></div>`;
       }).join("")}</div>
 
-      <h3>ML: why it fired ${ml.demo ? '<span class="chip">synthetic demo scores</span>' : ""}</h3>
+      <h3>ML: why it fired ${ml.demo ? '<span class="aside">· synthetic demo scores</span>' : ""}</h3>
       <div class="kvtable">
         ${kv("Path A (Random Forest)", score(ml.score_a) + (ml.thresholds.path_a != null ? ` · threshold ${esc(ml.thresholds.path_a)}` : ""))}
         ${kv("Path B (anomaly)", score(ml.score_b))}
@@ -522,43 +701,46 @@
         ${kv("Confidence", fmtObj(ml.confidence))}
         ${kv("Signatures", fmtObj(ml.signatures))}
       </div>
-      ${ml.top_deviations.length ? `<table class="mini" style="margin-top:8px"><thead><tr><th>Feature</th><th>This case (mean)</th><th>Client baseline</th><th>z</th></tr></thead><tbody>
+      ${ml.top_deviations.length ? `<div class="cap"></div><table class="mini"><thead><tr><th>Feature</th><th>This case (mean)</th><th>Client baseline</th><th>z</th></tr></thead><tbody>
         ${ml.top_deviations.map(d=>`<tr><td>${esc(d.feature)}</td><td class="num">${esc(d.case_mean)}</td><td class="num">${esc(d.client_mean)}</td><td class="num">${esc(d.z)}</td></tr>`).join("")}</tbody></table>` : ""}
-      <div style="color:var(--muted);font-size:11px;margin-top:4px">${esc(ml.deviation_note)}</div>
+      <div class="cap">${esc(ml.deviation_note)}</div>
 
       <h3>Pivots</h3>
-      <div><b style="font-size:12px">Other cases for ${esc(c.client)}</b>: ${v.pivots.host_cases.map(h=>`<span class="pill2 link" data-goto="${esc(h.key)}">${esc(h.label)} (${esc(h.members)})</span>`).join("") || "none"}</div>
-      <div style="margin-top:6px"><b style="font-size:12px">Top domains in this case</b>: ${v.pivots.top_domains.map(d=>`<span class="pill2">${esc(d.apex)} (${esc(d.alerts)})</span>`).join("") || "—"}</div>
-      ${v.pivots.domain_hosts ? `<div style="margin-top:6px"><b style="font-size:12px">Hosts querying ${esc(c.group)}</b>: ${v.pivots.domain_hosts.map(h=>`<span class="pill2">${esc(h.client)} (${esc(h.queries)})</span>`).join("")}</div>` : ""}
-      ${v.top_apex ? `<div style="margin-top:6px"><span class="link" data-enrich="${esc(v.top_apex)}">Look up ${esc(v.top_apex)}</span> · <span class="link" data-enrich-ip="${esc(c.client)}">Look up ${esc(c.client)}</span> <span id="enrich-out" style="color:var(--muted);font-size:11.5px"></span></div>` : ""}
+      <div class="pivots">
+      <div><b>Other cases for ${esc(c.client)}</b>: ${v.pivots.host_cases.map(h=>`<button type="button" class="pill2 link" data-goto="${esc(h.key)}">${esc(h.label)} (${esc(h.members)})</button>`).join("") || "none"}</div>
+      <div><b>Top domains in this case</b>: ${v.pivots.top_domains.map(d=>`<span class="pill2">${esc(d.apex)} (${esc(d.alerts)})</span>`).join("") || "—"}</div>
+      ${v.pivots.domain_hosts ? `<div><b>Hosts querying ${esc(c.group)}</b>: ${v.pivots.domain_hosts.map(h=>`<span class="pill2">${esc(h.client)} (${esc(h.queries)})</span>`).join("")}</div>` : ""}
+      ${v.top_apex ? `<div><button type="button" class="link" data-enrich="${esc(v.top_apex)}">Look up ${esc(v.top_apex)}</button> · <button type="button" class="link" data-enrich-ip="${esc(c.client)}">Look up ${esc(c.client)}</button> <span id="enrich-out"></span></div>` : ""}
+      </div>
 
-      <h3>Alerts in this case <span style="color:var(--muted);font-weight:400;font-size:11.5px">· showing ${esc(v.members.length)} of ${esc(v.members_total)}</span></h3>
-      <table class="mini"><thead><tr><th>Severity</th><th>Rule</th><th>Domain</th><th>Status</th><th>Verdict</th><th>ML</th></tr></thead><tbody>
+      <h3>Alerts in this case <span class="aside">· showing ${esc(v.members.length)} of ${esc(v.members_total)}</span></h3>
+      <table class="mini"><thead><tr><th>Severity</th><th>Rule</th><th>Domain</th><th>Status</th><th>Verdict</th><th>ML score</th></tr></thead><tbody>
         ${v.members.map(m=>`<tr title="${esc(m.description)}"><td>${chipSev(m.severity)}</td><td>${esc(m.rule)}</td><td class="samples">${esc(m.domain)}</td>
           <td>${esc(m.status)}</td><td>${esc(m.verdict || "—")}</td><td class="num">${m.ml_combined_score != null ? esc(m.ml_combined_score.toFixed(3)) : "—"}</td></tr>`).join("")}
       </tbody></table>
 
-      ${v.escalations.length ? `<h3>Escalations</h3>${v.escalations.map(e=>`<div class="nag" style="margin-bottom:6px"><b>${esc(SOC.fmtDate(e.ts))} by ${esc(e.actor)}</b>
+      ${v.escalations.length ? `<h3>Escalations</h3>${v.escalations.map(e=>`<div class="nag"><b>${esc(SOC.fmtDate(e.ts))} by ${esc(e.actor)}</b>
         <div><b>Summary:</b> ${esc(e.summary)}</div><div><b>Hypothesis:</b> ${esc(e.hypothesis)}</div><div><b>Recommended:</b> ${esc(e.recommended_action)}</div></div>`).join("")}` : ""}
       <h3>History</h3>
-      ${v.history.length ? v.history.map(h=>`<div style="font-size:11.5px;color:var(--muted);border-bottom:1px dashed #262b3d;padding:3px 0">
-        <span class="num">${esc(SOC.fmtDate(h.timestamp))}</span> · <b style="color:#cfd4e2">${esc(h.action)}</b> by ${esc(h.actor)}${h.note ? " · " + esc(String(h.note).slice(0, 160)) : ""}</div>`).join("") : '<div class="nag">No case actions yet.</div>'}
-      <div style="color:var(--dim);font-size:11px;margin-top:12px">${esc(v.guardrail_note)}</div>
+      ${v.history.length ? v.history.map(h=>`<div class="hist">
+        <span class="num">${esc(SOC.fmtDate(h.timestamp))}</span> · <b>${esc(h.action)}</b> by ${esc(h.actor)}${h.note ? " · " + esc(String(h.note).slice(0, 160)) : ""}</div>`).join("") : '<div class="nag">No case actions yet.</div>'}
+      <div class="foot-note">${esc(v.guardrail_note)}</div>
         </div>
         <aside class="decision-rail" aria-label="Case decisions">
-          <span class="eyebrow">Analyst decision</span><h3>Next action</h3>
-          <div class="rail-owner">${c.owner ? `Owned by ${esc(c.owner)}` : "Unassigned case"} · ${esc(c.status)}</div>
-          <div class="rail-progress"><b>Required checks</b>
+          <span class="lbl">Analyst decision</span>
+          <div class="rail-owner">${c.owner ? `Owned by ${esc(c.owner)}` : "Unassigned"} · ${esc(c.status === "PendingApproval" ? "Pending approval" : c.status)}</div>
+          <div class="rail-progress"><span class="lbl">Required checks</span>
             ${missing.length ? missing.map(item=>`<span>○ ${esc(item.label)}</span>`).join("") : '<span>✓ All required manual checks recorded</span>'}
           </div>
+          <div class="rail-reco">${rec.act ? `Recommended: <b>${ACTS[rec.act]}</b>` : "No recommended action for this case right now."}</div>
           <div class="acts">
-            <button class="btn blue" data-act="claim" title="Assign this case to yourself" ${can("claim") ? "" : "disabled"}>Claim<span class="kbd">c</span></button>
-            <button class="btn sec" data-act="release" title="Return this open case to the queue" ${can("release") ? "" : "disabled"}>Release</button>
-            <button class="btn" data-act="close" title="Record a classification and reason" ${can("close") ? "" : "disabled"}>Close…<span class="kbd">x</span></button>
-            <button class="btn dng" data-act="escalate" title="Send evidence and next steps to Tier 2" ${can("escalate") ? "" : "disabled"}>Escalate…<span class="kbd">e</span></button>
-            ${c.incident_id ? `<a class="btn declare-incident" href="/incidents?id=${encodeURIComponent(c.incident_id)}">Open linked incident ↗</a>`
-              : `<button class="btn declare-incident" data-act="declare" title="Create a linked incident from this investigation" ${can("declare") ? "" : "disabled"}>Declare incident ↗</button>`}
-            ${v.members.some(m=>m.verdict) ? `<button class="btn sec rail-advanced" data-act="clearverdict" title="Withdraw the verdicts on the alerts shown below; they leave the training export">Clear verdicts</button>` : ""}
+            ${btn("claim", "Claim", "Assign this case to yourself", "c")}
+            ${btn("release", "Release", "Return this open case to the queue", "")}
+            ${btn("close", "Close…", "Record a classification and reason", "x")}
+            ${btn("escalate", "Escalate…", "Send evidence and next steps to Tier 2", "e")}
+            ${c.incident_id ? `<button class="btn wide" disabled title="An incident is already linked to this case">Incident ${esc(c.incident_id)} declared</button>`
+              : `<button class="btn wide" data-act="declare" title="Create a linked incident from this investigation" ${can("declare") ? "" : "disabled"}>Declare incident</button>`}
+            ${v.members.some(m=>m.verdict) ? `<button class="btn wide" data-act="clearverdict" title="Withdraw the verdicts on the alerts shown below; they leave the training export">Clear verdicts</button>` : ""}
           </div>
           <a class="rail-jump" href="#case-checklist">Review required checks ↓</a>
           <p class="rail-help">Claim starts your investigation. Release returns unfinished work. Close with a reason, escalate to Tier 2, or declare an incident when the evidence meets incident criteria.</p>
@@ -613,8 +795,15 @@
         toast("Claimed. Investigation started; review the evidence and checklist next.");
         refreshAll(); loadCase(key, true);
       } catch(e){ fail(e); }
+    } else if (act === "reopen"){
+      if (!window.confirm("Reopen this case? The alerts auto-triage closed go back to the queue and it will not close them again.")) return;
+      try {
+        await post(`/api/triage/case/${key}/reopen`, {});
+        toast("Reopened. The case is back in the queue.");
+        refreshAll(); loadCase(key, true);
+      } catch(e){ fail(e); }
     } else if (act === "ackchange"){
-      st.changed = null; renderCase(v); $("qlist").focus();
+      st.changed = null; renderCase(v); $("qwrap").focus();
     } else if (act === "declare"){
       $("d-title").value = `${v.case.label} on ${v.case.client}`;
       $("d-severity").value = v.case.priority;
@@ -648,7 +837,10 @@
         const r = i.kind === "manual" ? "done" : (i.auto.result === true ? "YES" : i.auto.result === false ? "no" : "n/a");
         return `${i.label}: ${r}${i.auto && i.auto.detail ? " (" + i.auto.detail + ")" : ""}`;
       }).join("\n");
-      $("e-hyp").value = ""; $("e-rec").value = ""; $("e-err").textContent = "";
+      // auto-triage prepares a draft when it recommends escalation; the analyst edits and confirms it
+      const draft = v.auto_triage && v.auto_triage.action === "route" && v.auto_triage.draft || {};
+      $("e-hyp").value = draft.hypothesis || ""; $("e-rec").value = draft.recommended_action || "";
+      $("e-err").textContent = "";
       $("dlg-esc").showModal();
       $("e-hyp").focus();
     } else if (act === "clearverdict"){
@@ -736,7 +928,8 @@
     try {
       const r = await post(`/api/triage/case/${v.case.key}/declare`, {title, severity: $("d-severity").value, reason});
       $("dlg-declare").close();
-      requestAnimationFrame(()=>{ window.location.href = `/incidents?id=${encodeURIComponent(r.record.id)}`; });
+      toast(`Incident ${r.record.id} declared and linked to this case.`);
+      refreshAll(); loadCase(v.case.key, true);
     } catch(e){ $("d-err").textContent = e.message; }
   });
   $("r-submit").addEventListener("click", async ()=>{
@@ -747,46 +940,19 @@
     } catch(e){ fail(e); }
   });
 
-  /* handover + approvals */
-  let lastHandover = null;
-  $("btn-handover").addEventListener("click", async ()=>{
-    $("h-body").textContent = "Loading…";
-    $("dlg-handover").showModal();
-    try {
-      const h = lastHandover = await SOC.apiGET("/api/triage/handover?hours=8");
-      const m = h.metrics;
-      $("h-body").innerHTML = `
-        <div>Generated ${esc(SOC.fmtDate(h.generated_at))} · last ${esc(h.window_hours)} h · pipeline ${esc(h.pipeline.status)}</div>
-        <div>MTTA median ${esc(m.mtta_seconds.median != null ? dur(m.mtta_seconds.median) : "—")} · ack-SLA breaches ${esc(m.ack_sla_breached)} · open by severity ${esc(Object.entries(m.open_by_severity).map(([k,n])=>k+" "+n).join(", ") || "none")}</div>
-        ${h.last_ack ? `<div class="nag">Last acknowledged by <b>${esc(h.last_ack.actor)}</b> at ${esc(SOC.fmtDate(h.last_ack.ts))}${h.last_ack.note ? ": " + esc(h.last_ack.note) : ""}</div>` : '<div class="nag">No handover acknowledged yet.</div>'}
-        <b>Open cases (${esc(h.open_cases.length)})</b>
-        <table class="mini"><thead><tr><th>Priority</th><th>Case</th><th>Status</th><th>Owner</th><th>Next step</th></tr></thead><tbody>
-          ${h.open_cases.map(c=>`<tr><td>${chipSev(c.priority)}</td><td>${esc(c.label)}<br><span style="color:var(--muted)">${esc(c.client)} · ${esc(c.members)} alerts${c.triage_breached ? " · SLA breached" : ""}</span></td>
-            <td>${esc(c.status)}</td><td>${esc(c.owner || "—")}</td><td>${esc(c.next_step || "—")}</td></tr>`).join("") || '<tr><td colspan="5">None.</td></tr>'}
-        </tbody></table>
-        <b>Waiting for Tier 2 approval (${esc(h.pending_close_requests.length)})</b>
-        ${h.pending_close_requests.map(r=>`<div class="nag">${esc(r.label)} · ${esc(r.classification)} · by ${esc(r.requested_by)}</div>`).join("") || "<div>None.</div>"}
-        <label>Note for the record (optional) <textarea id="h-note" placeholder="e.g. Took over the queue; will follow up on the escalated ML case."></textarea></label>`;
-    } catch(e){ $("h-body").innerHTML = `<div class="nag bad">${esc(e.message)}</div>`; }
-  });
-  $("h-ack").addEventListener("click", async ()=>{
-    try {
-      await post("/api/triage/handover/ack", {note: ($("h-note") || {}).value || "", report_generated_at: lastHandover && lastHandover.generated_at});
-      $("dlg-handover").close(); toast("Handover acknowledged and recorded in the audit log.");
-    } catch(e){ fail(e); }
-  });
+  /* approvals */
   $("btn-approvals").addEventListener("click", async ()=>{
     $("a-body").textContent = "Loading…";
     $("dlg-approvals").showModal();
     try {
       const r = await SOC.apiGET("/api/triage/requests?status=pending");
-      $("a-body").innerHTML = r.records.length ? r.records.map(x=>`<div class="nag" style="margin-bottom:8px">
+      $("a-body").innerHTML = r.records.length ? r.records.map(x=>`<div class="nag">
           <b>${esc(x.label)}</b> (${esc(x.client)}, ${esc(x.priority)}, ${esc(x.member_fps.length)} alerts)<br>
           ${esc(CLASS_LABELS[x.classification] || x.classification)} · requested by ${esc(x.requested_by)} ${esc(SOC.fmtDate(x.requested_at))}<br>“${esc(x.comment)}”
-          <div style="margin-top:6px;display:flex;gap:6px">
-            <button class="btn sec" data-open="${esc(x.case_key)}">Open case</button>
-            ${x.requested_by === actor() ? '<span style="color:var(--muted)">Your own request: another Tier 2 analyst must decide.</span>'
-              : `<button class="btn" data-dec="approve" data-rid="${esc(x.id)}">Approve</button><button class="btn sec" data-dec="reject" data-rid="${esc(x.id)}">Reject</button>`}
+          <div class="nag-acts">
+            <button class="btn" data-open="${esc(x.case_key)}">Open case</button>
+            ${x.requested_by === actor() ? '<span>Your own request: another Tier 2 analyst must decide.</span>'
+              : `<button class="btn primary" data-dec="approve" data-rid="${esc(x.id)}">Approve</button><button class="btn" data-dec="reject" data-rid="${esc(x.id)}">Reject</button>`}
           </div></div>`).join("") : "<div>No pending requests.</div>";
     } catch(e){ $("a-body").innerHTML = `<div class="nag bad">${esc(e.message)}</div>`; }
   });
@@ -801,7 +967,6 @@
       $("btn-approvals").click(); refreshAll();
     } catch(err){ fail(err); }
   });
-  $("btn-help").addEventListener("click", ()=>$("dlg-help").showModal());
 
   /* ── keyboard ────────────────────────────── */
   document.addEventListener("keydown", e=>{
@@ -818,6 +983,7 @@
     else if (k === "r") refreshAll();
     else if (k === "/"){ e.preventDefault(); $("f-q").focus(); }
     else if (k === "?") $("dlg-help").showModal();
+    else if (k === "Escape" && st.selected) closeCase();
   });
 
   // keep the top-bar pipeline pill live (cheap: /api/state answers 304 when nothing changed)

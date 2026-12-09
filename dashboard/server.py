@@ -51,7 +51,9 @@ ROOT = Path(__file__).resolve().parent.parent
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
+import autotriage  # noqa: E402  (dashboard/autotriage.py, stdlib only)
 import evidence  # noqa: E402  (dashboard/evidence.py, stdlib only)
+import geoip  # noqa: E402  (dashboard/geoip.py, stdlib only: offline IP geolocation)
 import exporters  # noqa: E402  (dashboard/exporters.py, stdlib only)
 import importlib.util as _ilu  # noqa: E402
 
@@ -238,7 +240,7 @@ ACK_SLA_SECONDS = {"Critical": 15 * 60, "High": 15 * 60, "Medium": 60 * 60, "Low
 # Minimum analyst tier per write. Workflow control only: there is no login, so the actor is self-declared.
 PERMISSIONS = {
     "note": 0, "acknowledge": 1, "assign": 1, "status": 1, "escalate": 1, "verdict": 1, "verdict_clear": 1,
-    "claim": 1, "release": 1, "checklist": 1, "case_close": 1, "case_escalate": 1,
+    "claim": 1, "release": 1, "checklist": 1, "case_close": 1, "case_escalate": 1, "case_reopen": 1,
     "case_declare": 1, "handover_ack": 1,
     "incident_create": 1, "bulk": 1, "run": 2,
     "approve": 2, "suppress": 2, "incident_action": 2, "usecase_pref": 2, "force_claim": 2,
@@ -586,7 +588,9 @@ class Store:
                     "allowed": sorted(ALLOWED_TRANSITIONS.get(old_status, set())),
                 }, []
             reopening = new_status == "Open" and old_status in ("Resolved", "Closed")
-            if reopening and tier < 2 and rec.get("closed_by") != actor:
+            # anything auto-triage closed can be reopened by any Tier 1+ analyst (it is meant to be reversible)
+            auto_closed = rec.get("closed_by") == autotriage.AUTO_ACTOR and tier >= 1
+            if reopening and tier < 2 and rec.get("closed_by") != actor and not auto_closed:
                 return 403, {"error": "only Tier 2+ or the analyst who closed it can reopen this alert",
                              "required_tier": 2}, []
             if (WORKFLOW["require_verdict"] and new_status in ("Resolved", "Closed")
@@ -614,6 +618,9 @@ class Store:
                 rec["resolved_at"] = None
                 rec["closed_at"] = None
                 rec["closed_by"] = None
+                if rec.pop("auto_closed", None):
+                    # an analyst overrode auto-triage: it must never close this alert again
+                    rec["auto_overridden"] = {"by": actor, "at": now}
             audit_entries.append(("STATUS_CHANGED", old_status, new_status))
 
         elif action == "escalate":
@@ -981,6 +988,78 @@ class Store:
                 self._atomic_write(self.files["triage"], self._cache["triage"])
             return {k: dict(cases[k]) for k, _ in keys_modes}
 
+    def auto_triage_commit(self, decisions):
+        """Apply auto-triage decisions with one write per file. Each decision is
+        {"key", "mode", "action": "auto_close" | "route", "record", "fps", "hints"}.
+
+        Everything is re-checked under the lock, so a case an analyst claimed or touched between the
+        evaluation and this call is left alone. An auto-close sets the member alerts to Closed with
+        closed_by = auto-triage and NO verdict: without a verdict the alert can never become a training
+        label or count toward the learner's verdict trigger. Returns {"closed": n, "routed": n}."""
+        now = _iso_now()
+        closed = routed = 0
+        alerts_changed = False
+        with self.lock:
+            cases = self._cache["triage"]["records"]["cases"]
+            records = self._cache["alerts"]["records"]
+            for d in decisions:
+                key = d["key"]
+                trec = cases.get(key)
+                if trec is None:
+                    trec = cases[key] = {"first_seen_at": now, "mode": d["mode"], "claimed_by": None,
+                                         "claimed_at": None, "checklist": {}, "next_step": None,
+                                         "escalation_ids": [], "close_request_id": None, "closed_at": None}
+                prev = trec.get("auto") or {}
+                if prev.get("overridden_by") or trec.get("claimed_by") or trec.get("close_request_id"):
+                    continue
+                record = dict(d["record"], at=now)
+                if d["action"] == "route":
+                    if prev.get("action") == "route" and prev.get("members") == record.get("members"):
+                        continue
+                    trec["auto"] = record
+                    if not trec.get("next_step"):
+                        trec["next_step"] = "Auto-triage: escalation recommended"
+                    if prev.get("action") != "route":
+                        self._append_audit(action="AUTO_TRIAGE_ROUTE", actor=autotriage.AUTO_ACTOR,
+                                           new={"case_key": key, "members": record.get("members"),
+                                                "rule": record.get("rule")},
+                                           note=record.get("reason"), flush=False)
+                    routed += 1
+                    continue
+                fps = list(d.get("fps") or [])
+                hints = d.get("hints") or {}
+                untouched = True
+                for fp in fps:
+                    rec = records.get(fp)
+                    if rec and (rec.get("status") != "Open" or rec.get("verdict") or rec.get("assigned_to")
+                                or rec.get("notes") or rec.get("auto_overridden")):
+                        untouched = False
+                        break
+                if not fps or not untouched:
+                    continue
+                for fp in fps:
+                    rec = self.ensure_alert_record(fp, seed_from_alert=hints.get(fp))
+                    rec["status"] = "Closed"
+                    rec["closed_at"] = now
+                    rec["closed_by"] = autotriage.AUTO_ACTOR
+                    rec["auto_closed"] = {"case_key": key, "rule": record.get("rule"), "at": now}
+                    rec["case_key"] = key
+                    rec["updated_at"] = now
+                alerts_changed = True
+                trec["auto"] = record
+                trec["closed_at"], trec["closed_by"] = now, autotriage.AUTO_ACTOR
+                self._append_audit(action="AUTO_TRIAGE_CLOSE", actor=autotriage.AUTO_ACTOR,
+                                   new={"case_key": key, "members": len(fps), "rule": record.get("rule")},
+                                   note=record.get("reason"), flush=False)
+                closed += 1
+            if closed or routed:
+                if alerts_changed:
+                    self._atomic_write(self.files["alerts"], self._cache["alerts"])
+                self._atomic_write(self.files["triage"], self._cache["triage"])
+                self._flush_audit()
+                STATE.bump()
+        return {"closed": closed, "routed": routed}
+
     def triage_update(self, fn, audit=None):
         """Run fn(records) under the lock, persist once, optionally append one audit row
         (audit = dict of _append_audit kwargs). fn may return (code, body) to abort without writing."""
@@ -1211,12 +1290,12 @@ def _max_psi(monitoring):
 
 def record_history():
     d = STATE.alerts_data or {}
-    sev = d.get("alerts_by_severity", {})
+    sev = Counter(a.get("severity") for a in d.get("alerts", []))
     monitoring = None if STATE.mode == "demo" else read_json(MONITOR)
     STATE.history.append({
         "t": time.time(),
         "total": d.get("total_alerts", 0),
-        "high": sev.get("High", 0),
+        "high": sev.get("High", 0) + sev.get("Critical", 0),
         "medium": sev.get("Medium", 0),
         "queries": d.get("total_queries_analyzed", 0),
         "max_psi": _max_psi(monitoring),
@@ -1422,6 +1501,7 @@ def _run_pipeline_locked(zscore, custom_cmd, env, t0, beat):
         if _stop_pipeline_without_entitlement():
             return True
         load_alerts(force=True)
+        auto_triage_pass()
         with STATE.lock:
             STATE.status, STATE.step = "idle", ""
             STATE.last_run_at, STATE.last_duration = time.time(), time.time() - t0
@@ -1532,7 +1612,7 @@ DEMO_RULES = [
     ("Deep Subdomain Detection", "Project Requirement", ["CommandAndControl"], ["T1572"]),
     ("ML Model Attack Detection", "ML Bridge (Path A + Path B)", ["CommandAndControl", "Exfiltration"], ["T1572", "T1568", "T1048"]),
     ("ML High Threat Score", "ML Bridge (combined threat score)", ["CommandAndControl", "Exfiltration"], ["T1572", "T1568"]),
-    ("Z-score Statistical Detection - query_length", "NetSleuthXplorer + Microsoft Sentinel", ["Discovery", "CommandAndControl"], ["T1046", "T1568"]),
+    ("Z-score Statistical Detection - query_length", "NetSleuthXplorer + Microsoft Sentinel", ["CommandAndControl", "Exfiltration"], ["T1071.004", "T1568"]),
 ]
 DEMO_CLIENTS = ["192.168.197.135", "192.168.223.132", "10.0.0.14", "172.18.0.2"]
 DEMO_DOMAINS = ["x7k2.dns2tcp-key.com", "aGVsbG8gd29ybGQ.daumel.xyz", "apa-www.lab.local",
@@ -1570,6 +1650,31 @@ def demo_loop(args):
             "query_time": datetime.now().isoformat(timespec="seconds"),
         }
 
+    noise_rng = random.Random(11)    # separate stream: the alerts above stay the same as before
+    geo_rng = random.Random(23)      # separate stream: ~1 in 4 demo alerts from a synthetic public client
+
+    def with_geo_client(alert):
+        if geo_rng.random() < 0.25:
+            alert["client_ip"] = geo_rng.choice(geoip.DEMO_PUBLIC_CLIENTS)
+        return alert
+
+    def make_noise(host):
+        # low-risk internal update traffic, so the demo also shows what auto-triage closes on its own
+        comb = round(noise_rng.uniform(0.05, 0.3), 4)
+        dom = f"{host}.lab.local"
+        return {
+            "alert_id": str(uuid.uuid4()), "timestamp": datetime.now().isoformat(),
+            "rule_name": DEMO_RULES[5][0], "rule_source": DEMO_RULES[5][1], "severity": "Low",
+            "client_ip": noise_rng.choice(DEMO_CLIENTS), "domain": dom,
+            "details": {"demo": True, "ml_score_A": comb, "ml_score_B": None, "has_score_B": 0,
+                        "ml_combined_score": comb, "ml_combined_label": 0, "ml_confidence": "LOW",
+                        "ml_threat_score": round(comb * 100, 1), "fusion_method": "demo", "query_type": "A"},
+            "description": f"Demo alert for {dom} ({noise_rng.randint(1, 999)})",
+            "mitre_tactics": DEMO_RULES[5][2], "mitre_techniques": DEMO_RULES[5][3],
+            "investigation_priority": "Normal",
+            "query_time": datetime.now().isoformat(timespec="seconds"),
+        }
+
     active_generation = None
     first = False
     while True:
@@ -1584,14 +1689,14 @@ def demo_loop(args):
             wait_for_mode_change(max(args.interval, 2.5))
             continue
         if generation != active_generation:
-            alerts = [make() for _ in range(14)]
+            alerts = [with_geo_client(make()) for _ in range(14)] + [make_noise("windowsupdate"), make_noise("cdn-cache")]
             queries = 3200
             first = True
             active_generation = generation
         if not first:
             queries += rng.randint(40, 160)
             for _ in range(rng.choice([0, 1, 1, 2, 3])):
-                alerts.append(make())
+                alerts.append(with_geo_client(make()))
         now = time.time()
         with STATE.lock:
             if STATE.mode != "demo" or STATE.mode_generation != generation:
@@ -1615,6 +1720,7 @@ def demo_loop(args):
             record_history()
             STATE.baseline_loaded = True
             STATE.bump()
+        auto_triage_pass()
         EXPORTS.trigger()
         first = False
         wait_for_mode_change(max(args.interval, 2.5))
@@ -1675,7 +1781,25 @@ def _health_band(pipeline_status, alerts_age, monitoring, has_alerts_file, inter
     return "Healthy", ["Pipeline idle and alerts file is fresh"]
 
 
-def build_state():
+def _alert_feed_record(a, now, mgmt_all, active_sup):
+    fs = a.get("_first_seen", 0)
+    fp = fp_hex(a)
+    return {
+        "id": a.get("alert_id"), "fp": fp, "time": a.get("timestamp"),
+        "rule": a.get("rule_name"), "event_time": event_time_iso(a),
+        "source": a.get("rule_source"), "severity": a.get("severity"),
+        "client": a.get("client_ip"), "domain": a.get("domain"),
+        "description": a.get("description"), "tactics": a.get("mitre_tactics", []),
+        "techniques": a.get("mitre_techniques", []), "details": a.get("details") or {},
+        "query_time": a.get("query_time"),
+        "investigation_priority": a.get("investigation_priority"),
+        "is_new": bool(fs) and now - fs < 45,
+        "management": mgmt_all.get(fp),
+        "suppressed": suppression_for(a, active_sup),
+    }
+
+
+def build_state(t_from=None, t_to=None):
     mgmt_all = STORE.all_alert_mgmt()
     active_sup = STORE.suppressions(active_only=True)
     model_version = model_info().get("model_version")
@@ -1689,23 +1813,12 @@ def build_state():
         now = time.time()
         alerts.sort(key=lambda a: (a.get("_first_seen", 0), a.get("timestamp", "")), reverse=True)
         feed = []
-        for a in alerts[:FEED_LIMIT]:
-            fs = a.get("_first_seen", 0)
-            fp = fp_hex(a)
-            mgmt = mgmt_all.get(fp)
-            feed.append({
-                "id": a.get("alert_id"), "fp": fp, "time": a.get("timestamp"), "rule": a.get("rule_name"),
-                "source": a.get("rule_source"),
-                "severity": a.get("severity"), "client": a.get("client_ip"), "domain": a.get("domain"),
-                "description": a.get("description"), "tactics": a.get("mitre_tactics", []),
-                "techniques": a.get("mitre_techniques", []),
-                "details": a.get("details") or {},
-                "query_time": a.get("query_time"),
-                "investigation_priority": a.get("investigation_priority"),
-                "is_new": bool(fs) and now - fs < 45,
-                "management": mgmt,  # None when no record yet
-                "suppressed": suppression_for(a, active_sup),
-            })
+        # The time range is applied before the feed cap, so a bounded range is not limited to
+        # the newest FEED_LIMIT alerts overall.
+        in_range = [a for a in alerts if in_time_range(a, t_from, t_to)]
+        feed_matched = len(in_range)
+        for a in in_range[:FEED_LIMIT]:
+            feed.append(_alert_feed_record(a, now, mgmt_all, active_sup))
         ips = Counter(a.get("client_ip") for a in alerts if a.get("client_ip") not in (None, "multiple", "unknown"))
         doms = Counter(a.get("domain") for a in alerts if a.get("domain") not in (None, "N/A", "unknown"))
         techs = Counter(t for a in alerts for t in a.get("mitre_techniques", []))
@@ -1741,8 +1854,8 @@ def build_state():
             "totals": {
                 "alerts": d.get("total_alerts", 0),
                 "queries": d.get("total_queries_analyzed", 0),
-                "by_severity": d.get("alerts_by_severity", {}),
-                "by_rule": d.get("alerts_by_rule", {}),
+                "by_severity": dict(Counter(a.get("severity") for a in alerts)),
+                "by_rule": dict(Counter(a.get("rule_name") for a in alerts)),
                 "ml_active": d.get("ml_rules_active"),
                 "generated": d.get("generated"),
                 "new_alerts": sum(1 for f in feed if f["is_new"]),
@@ -1751,6 +1864,7 @@ def build_state():
             "top_domains": doms.most_common(6),
             "top_techniques": techs.most_common(6),
             "feed": feed,
+            "feed_matched": feed_matched,
             "history": STATE.history[-HISTORY_LIMIT:],
             "monitoring": monitoring,
             "models": {k: meta.get(k) for k in ("last_trained", "total_samples", "attack_samples", "benign_samples")},
@@ -1778,17 +1892,11 @@ def build_state():
 # ──────────────────────────────────────────────────────────────
 MAX_BODY_BYTES = 64 * 1024   # 64 KiB per POST
 PAGE_ROUTES = {
-    "/admin": "admin.html",
-    "/customer": "customer.html", "/customer.html": "customer.html",
-    "/": "index.html", "/index.html": "index.html",
-    "/classic": "index.html", "/classic.html": "index.html",
+    "/": "soc.html",
     "/soc": "soc.html", "/soc.html": "soc.html",
-    "/usecases": "usecases.html", "/usecases.html": "usecases.html",
     "/alerts": "alerts.html", "/alerts.html": "alerts.html",
     "/events": "events.html", "/events.html": "events.html",
     "/devices": "devices.html", "/devices.html": "devices.html",
-    "/health": "health.html", "/health.html": "health.html",
-    "/incidents": "incidents.html", "/incidents.html": "incidents.html",
     "/triage": "triage.html", "/triage.html": "triage.html",
 }
 
@@ -1806,6 +1914,60 @@ def _qfloat(query, key, default, lo, hi):
     if v != v:
         return default
     return max(lo, min(hi, v))
+
+
+def event_epoch(a):
+    """When the DNS activity behind an alert happened, as epoch seconds (None if unknown).
+
+    `timestamp` is when the pipeline wrote the alert, so a re-run stamps old traffic with today's
+    date. Time-range filters use the query time (or the rule's time window) and fall back to the
+    alert timestamp only when the alert carries neither.
+    """
+    d = a.get("details") or {}
+    # Overflow summaries carry the last summarised query time. The engine labels that log-local
+    # time as +00:00, so the label is dropped to keep it on the same clock as query_time.
+    last = str(d.get("last_time") or "").replace("+00:00", "")
+    for v in (a.get("query_time"), d.get("query_time"), d.get("time_window"), last, a.get("timestamp")):
+        t = _parse_ts(v) if v else None
+        if t is not None:
+            return t
+    return None
+
+
+def event_time_iso(a):
+    t = event_epoch(a)
+    try:
+        return None if t is None else datetime.fromtimestamp(t).isoformat(timespec="seconds")
+    except (OverflowError, OSError, ValueError):
+        return None
+
+
+def time_bounds(query):
+    """Parse ?from=&to= (epoch seconds or ISO-8601). Returns (lo, hi, error)."""
+    out = []
+    for key in ("from", "to"):
+        raw = (query.get(key) or [""])[0].strip()
+        if not raw:
+            out.append(None)
+            continue
+        t = _parse_ts(raw)
+        if t is None or t != t or t in (float("inf"), float("-inf")):
+            return None, None, f"{key} must be epoch seconds or an ISO-8601 timestamp"
+        out.append(t)
+    lo, hi = out
+    if lo is not None and hi is not None and lo >= hi:
+        return None, None, "from must be earlier than to"
+    return lo, hi, None
+
+
+def in_time_range(a, lo, hi):
+    """from is inclusive, to is exclusive. Alerts with no usable time never match a bounded range."""
+    if lo is None and hi is None:
+        return True
+    t = event_epoch(a)
+    if t is None:
+        return False
+    return (lo is None or t >= lo) and (hi is None or t < hi)
 
 
 def _json_body(req):
@@ -2013,23 +2175,6 @@ def _match_event(a, q):
         det = str(a.get("details") or "").lower()
         if q["q"][0].lower() not in hay + " " + det:
             return False
-    # Time filtering: from/to as ISO or epoch seconds
-    for bound_key, cmp in (("from", lambda x, b: x >= b), ("to", lambda x, b: x <= b)):
-        if q.get(bound_key):
-            try:
-                b = float(q[bound_key][0])
-            except ValueError:
-                try:
-                    b = datetime.fromisoformat(q[bound_key][0].replace("Z", "+00:00")).timestamp()
-                except Exception:
-                    continue
-            ts = a.get("timestamp") or ""
-            try:
-                x = datetime.fromisoformat(ts.replace("Z", "+00:00")).timestamp()
-            except Exception:
-                continue
-            if not cmp(x, b):
-                return False
     return True
 
 
@@ -2046,7 +2191,7 @@ def _derive_devices():
         rec = by_ip.setdefault(ip, {
             "ip": ip, "event_count": 0, "domains": set(),
             "first_seen": None, "last_seen": None,
-            "severity": {"High": 0, "Medium": 0, "Low": 0},
+            "severity": {"Critical": 0, "High": 0, "Medium": 0, "Low": 0},
             "enriched_dns": None, "enriched_reputation": None,
         })
         rec["event_count"] += 1
@@ -2121,6 +2266,7 @@ def compute_metrics(hours=24.0):
     in_window = 0
     suppressed = 0
     escalated = dispositioned = 0
+    auto_alerts, auto_case_keys = 0, set()
     by_rule = {}
     for a in _live_alerts():
         t_alert = _parse_ts(a.get("timestamp"))
@@ -2144,13 +2290,16 @@ def compute_metrics(hours=24.0):
         if t_alert is not None:
             if t_ack is not None:
                 tta.append(t_ack - t_alert)
-            if t_done is not None:
+            if t_done is not None and not rec.get("auto_closed"):   # MTTR stays an analyst measure
                 ttr.append(t_done - t_alert)
             target = ACK_SLA_SECONDS.get(sev, ACK_SLA_SECONDS["Medium"])
             # acknowledged late, or still unacknowledged and open past the target
             waited = t_ack if t_ack is not None else (now if status in OPEN_STATUSES else None)
             if waited is not None and waited - t_alert > target:
                 sla_breached += 1
+        if rec.get("auto_closed"):
+            auto_alerts += 1
+            auto_case_keys.add((rec["auto_closed"] or {}).get("case_key"))
         if rec.get("verdict"):
             verdicts[rec["verdict"]] += 1
             by_rule.setdefault(a.get("rule_name") or "?", Counter())[rec["verdict"]] += 1
@@ -2177,8 +2326,33 @@ def compute_metrics(hours=24.0):
                           "true_positive": c.get("true_positive", 0),
                           "fp_rate": round(sum(n for v, n in c.items() if v in FP_VERDICTS) / tot, 4)})
     rule_rows.sort(key=lambda r: (-r["false_positive"], r["rule"]))
-    pending = sum(1 for r in STORE.triage_snapshot()["close_requests"].values() if r.get("status") == "pending")
+    tsnap = STORE.triage_snapshot()
+    pending = sum(1 for r in tsnap["close_requests"].values() if r.get("status") == "pending")
+    # Auto-triage funnel over the domain-level cases currently in the feed (the grouping it works on).
+    entity = triage_cases("entity")
+    auto_cases = len(auto_case_keys & set(entity))
+    routed = 0
+    for key, case in entity.items():
+        rec_auto = (tsnap["cases"].get(key) or {}).get("auto") or {}
+        if rec_auto.get("action") == "route" and not rec_auto.get("overridden_by") and any(
+                _member_status(mgmt_all, fp) in ("Open", "Acknowledged", "Investigating") for _, fp in case["items"]):
+            routed += 1
+    policy = auto_policy()
+    minutes = float(policy.get("minutes_saved_per_case") or 0)
+    incidents = len(current_store().incidents())
     return {
+        "auto_triage": {
+            "enabled": bool(policy.get("enabled")),
+            "funnel": {"alerts_ingested": in_window, "cases": len(entity), "auto_closed_cases": auto_cases,
+                       "auto_closed_alerts": auto_alerts, "routed_cases": routed,
+                       "needs_review_cases": max(0, len(entity) - auto_cases - routed)},
+            "incidents": incidents,
+            "alert_to_incident_ratio": (round(in_window / incidents, 1) if incidents else None),
+            "analyst_hours_saved": round(auto_cases * minutes / 60.0, 2),
+            "minutes_saved_per_case": minutes,
+            "note": ("Hours saved is an estimate: auto-closed cases times minutes_saved_per_case. "
+                     "Auto-closed alerts carry no analyst verdict and are left out of MTTR."),
+        },
         "window_hours": hours,
         "generated_at": _iso_now(),
         "alerts_in_window": in_window,
@@ -2313,7 +2487,8 @@ def handover_markdown(rep):
 # Tier 1 triage workbench: cases = groups of alerts (see dashboard/evidence.py)
 # ──────────────────────────────────────────────────────────────
 TRIAGE_DEFAULTS = {"internal_zones": ["lab.local"], "resolvers": [], "default_group": "source",
-                   "tranco_path": str(HERE / "data" / "tranco.csv"), "tranco_top_n": 100000}
+                   "tranco_path": str(HERE / "data" / "tranco.csv"), "tranco_top_n": 100000,
+                   "auto": dict(autotriage.DEFAULT_POLICY)}
 ENRICH_DEFAULTS = {"virustotal": {"enabled": False, "api_key": None, "ttl_hours": 24, "min_interval_seconds": 15},
                    "abuseipdb": {"enabled": False, "api_key": None, "ttl_hours": 24, "min_interval_seconds": 2}}
 SEV_RANK = {"Critical": 4, "High": 3, "Medium": 2, "Low": 1}
@@ -2334,6 +2509,11 @@ def _config_records():
 def triage_config():
     user = _config_records().get("triage")
     return {**TRIAGE_DEFAULTS, **(user if isinstance(user, dict) else {})}
+
+
+def auto_policy():
+    user = triage_config().get("auto")
+    return {**autotriage.DEFAULT_POLICY, **(user if isinstance(user, dict) else {})}
 
 
 def enrichment_config():
@@ -2357,6 +2537,7 @@ def tranco():
     return t
 
 
+GEO = geoip.GeoLocator()   # offline: config/geo_sites.json + data/geo/dbip-city-lite.mmdb
 ENRICHER = evidence.OnlineEnricher(enrichment_config, STORE.enrich_get, STORE.enrich_put,
                                    lambda: triage_config()["internal_zones"])
 
@@ -2413,6 +2594,8 @@ def case_summary(case, mgmt_all, trec, requests, now):
     tri_target = TRIAGE_SLA_SECONDS.get(priority, TRIAGE_SLA_SECONDS["Medium"])
     done = status in ("Closed", "Escalated", "PendingApproval")
     ack_due, tri_due = start + ack_target, start + tri_target
+    auto = trec.get("auto") or {}
+    auto_members = sum(1 for _, fp in case["items"] if (mgmt_all.get(fp) or {}).get("auto_closed"))
     # ack clock stops at the claim; triage clock stops at close / escalate / close request
     ack_breached = (claimed > ack_due) if claimed is not None else (not done and now > ack_due)
     tri_breached = (not done) and now > tri_due
@@ -2430,6 +2613,11 @@ def case_summary(case, mgmt_all, trec, requests, now):
                            "requested_by": req["requested_by"]} if req and req.get("status") == "pending" else None),
         "source_flags": evidence.ip_flags(case["client"], triage_config()["resolvers"]),
         "checklist_manual": {k: bool((trec.get("checklist") or {}).get(k, {}).get("checked")) for k in REQUIRED_MANUAL},
+        # auto-triage: members it closed (any grouping), and what it decided for this case
+        "auto_closed_members": auto_members,
+        "auto_closed": status == "Closed" and auto_members > 0 and auto_members == len(case["items"]),
+        "auto": ({k: auto.get(k) for k in ("action", "rule", "reason", "at", "overridden_by", "overridden_at")}
+                 if auto else None),
     }
 
 
@@ -2519,11 +2707,17 @@ def triage_queue(mode, actor=None, mine=False, status=None, severity=None, q=Non
               "unassigned": sum(1 for r in rows if not r["owner"] and r["status"] in ("Open", "Acknowledged", "Investigating")),
               "sla_breached": sum(1 for r in rows if r["triage_breached"] or (r["ack_breached"] and not r["owner"])),
               "pending_approval": sum(1 for r in rows if r["status"] == "PendingApproval"),
+              "auto_closed": sum(1 for r in rows if r["auto_closed"]),
+              "routed": sum(1 for r in rows if _routed(r)),
               "alerts": sum(r["members"] for r in rows)}
     if mine and actor:
         rows = [r for r in rows if r["owner"] == actor]
     if status == "open":
         rows = [r for r in rows if r["status"] not in ("Closed",)]
+    elif status == "auto_closed":
+        rows = [r for r in rows if r["auto_closed"]]
+    elif status == "routed":
+        rows = [r for r in rows if _routed(r)]
     elif status:
         rows = [r for r in rows if r["status"] == status]
     if severity:
@@ -2533,7 +2727,9 @@ def triage_queue(mode, actor=None, mine=False, status=None, severity=None, q=Non
         rows = [r for r in rows if ql in (r["client"] + " " + str(r["group"]) + " " + r["label"] + " " +
                                           " ".join(str(x) for x in r["rules"])).lower()]
     closed_last = lambda r: 1 if r["status"] == "Closed" else 0
-    rows.sort(key=lambda r: (closed_last(r), -SEV_RANK.get(r["priority"], 0), r["triage_due"], -r["members"]))
+    # within one severity, cases auto-triage recommends for escalation come first
+    rows.sort(key=lambda r: (closed_last(r), -SEV_RANK.get(r["priority"], 0), 0 if _routed(r) else 1,
+                             r["triage_due"], -r["members"]))
     page = rows[offset:offset + limit]
     for r in page:   # checklist progress only for the visible page (evidence is computed lazily)
         det = case_detail_evidence(cases[r["key"]])
@@ -2543,6 +2739,122 @@ def triage_queue(mode, actor=None, mine=False, status=None, severity=None, q=Non
     return {"now": now, "group": mode, "counts": counts, "total": len(rows), "offset": offset, "limit": limit,
             "cases": page, "sla": {"ack_seconds": ACK_SLA_SECONDS, "triage_seconds": TRIAGE_SLA_SECONDS},
             "mode": STATE.mode}
+
+
+def _routed(summary):
+    """Auto-triage recommends escalation and nobody has closed or escalated the case yet."""
+    return ((summary.get("auto") or {}).get("action") == "route"
+            and summary["status"] not in ("Closed", "Escalated", "PendingApproval"))
+
+
+_AUTO_SEEN = {}     # case key -> (members, open members) already evaluated; reset when it grows large
+_AUTO_LOCK = threading.Lock()
+
+
+def _analyst_touch(case, mgmt_all, trec):
+    """'' when no analyst has worked on this case, else a short reason. Members auto-triage closed
+    earlier do not count as analyst work."""
+    if trec.get("claimed_by"):
+        return f"claimed by {trec['claimed_by']}"
+    if trec.get("close_request_id"):
+        return "a close request exists"
+    if trec.get("escalation_ids"):
+        return "already escalated once"
+    if trec.get("incident_id"):
+        return "linked to an incident"
+    if any((v or {}).get("checked") for v in (trec.get("checklist") or {}).values()):
+        return "checklist items ticked"
+    for _, fp in case["items"]:
+        rec = mgmt_all.get(fp)
+        if not rec or rec.get("auto_closed"):
+            continue
+        if rec.get("auto_overridden"):
+            return "an analyst reopened an auto-closed alert"
+        if (rec.get("status") or "Open") != "Open" or rec.get("verdict") or rec.get("assigned_to") or rec.get("notes"):
+            return "alerts already handled by an analyst"
+    return ""
+
+
+def auto_triage_pass():
+    """Evaluate the cases that are new or changed since the last pass and act on the clear ones.
+    Works on domain-level cases (one client + one domain), so a trusted domain can never carry an
+    unrelated one into an auto-close. Never raises: a failure here must not break a pipeline run."""
+    try:
+        return _auto_triage_pass()
+    except Exception as exc:    # noqa: BLE001
+        print(f"[auto-triage] pass failed: {exc!r}", file=sys.stderr)
+        return {"closed": 0, "routed": 0, "evaluated": 0, "error": str(exc)}
+
+
+def _auto_triage_pass():
+    policy = auto_policy()
+    if not policy.get("enabled"):
+        return {"closed": 0, "routed": 0, "evaluated": 0, "enabled": False}
+    with _AUTO_LOCK:
+        cases = triage_cases("entity")
+        snap = STORE.triage_snapshot()
+        mgmt_all = STORE.all_alert_mgmt()
+        zones = triage_config()["internal_zones"]
+        labels = {c[0]: c[1] for c in evidence.CHECKLIST}
+        now = time.time()
+        if len(_AUTO_SEEN) > 20000:
+            _AUTO_SEEN.clear()
+        decisions, evaluated = [], 0
+        for key, case in cases.items():
+            if case["group"] in ("nxdomain", "(no domain)"):
+                continue
+            trec = snap["cases"].get(key) or {}
+            if (trec.get("auto") or {}).get("overridden_by"):
+                continue
+            open_items = [(a, fp) for a, fp in case["items"] if _member_status(mgmt_all, fp) in OPEN_STATUSES]
+            if not open_items:
+                continue
+            sig = (len(case["items"]), len(open_items))
+            if _AUTO_SEEN.get(key) == sig:
+                continue
+            if evaluated >= int(policy["max_cases_per_pass"]):
+                break
+            evaluated += 1
+            _AUTO_SEEN[key] = sig
+            summary = case_summary(case, mgmt_all, trec, snap["close_requests"], now)
+            if summary["status"] in ("Escalated", "PendingApproval"):
+                continue
+            det = case_detail_evidence(case)
+            touch = _analyst_touch(case, mgmt_all, trec)
+            apex = case["group"]
+            internal = evidence.is_internal(apex, zones)
+            popular = (det["auto"].get("popular") or {}).get("result") is True
+            trust = ("internal zone" if internal else
+                     "in the Tranco top list" if popular else "not in the Tranco list and not an internal zone")
+            facts = {"client": case["client"], "label": case["label"], "members": len(case["items"]),
+                     "priority": summary["priority"], "evidence_source": det["evidence"]["source"],
+                     "total_queries": det["evidence"]["total_queries"], "untouched": not touch,
+                     "touch_detail": touch or "none", "trusted": internal or popular,
+                     "trust_detail": f"{apex}: {trust}"}
+            dec = autotriage.decide(facts, det["auto"], det["ml"], det["suggestion"], policy, labels)
+            if dec["action"] == "review":
+                continue
+            record = {"action": dec["action"], "rule": dec["rule"], "reason": dec["reason"],
+                      "steps": dec["steps"], "draft": dec["draft"], "members": len(case["items"]),
+                      "priority": summary["priority"], "demo": STATE.mode == "demo"}
+            decisions.append({"key": key, "mode": "entity", "action": dec["action"], "record": record,
+                              "fps": [fp for _, fp in open_items], "hints": _hints(case)})
+        res = STORE.auto_triage_commit(decisions) if decisions else {"closed": 0, "routed": 0}
+    if res["closed"]:
+        EXPORTS.trigger()
+    return dict(res, evaluated=evaluated)
+
+
+def _auto_record(case, trec, mgmt_all, snap_cases):
+    """The full auto-triage record (with its investigation steps) for a case view. A case in the other
+    grouping has no record of its own, so follow the link stored on the alerts auto-triage closed."""
+    if trec.get("auto"):
+        return trec["auto"]
+    for _, fp in case["items"]:
+        origin = ((mgmt_all.get(fp) or {}).get("auto_closed") or {}).get("case_key")
+        if origin and (snap_cases.get(origin) or {}).get("auto"):
+            return snap_cases[origin]["auto"]
+    return None
 
 
 def allowed_actions(summary, actor):
@@ -2563,6 +2875,7 @@ def allowed_actions(summary, actor):
         "approve": tier >= 2 and bool(pending) and pending["requested_by"] != actor,
         "fp_needs_approval": tier < 2 and summary["priority"] in HIGH_SEVERITIES,
         "suppress": tier >= 2,
+        "reopen": tier >= 1 and summary.get("auto_closed_members", 0) > 0,
     }
     return [k for k, v in acts.items() if v]
 
@@ -2600,6 +2913,7 @@ def triage_case_view(key, actor=None, offset=0, limit=50):
                if isinstance(r.get("new_value"), dict) and r["new_value"].get("case_key") == key][:100]
     return {"case": summary, "members": members, "members_total": len(case["items"]),
             "evidence": det["evidence"], "checklist": checklist, "ml": det["ml"], "suggestion": det["suggestion"],
+            "auto_triage": _auto_record(case, trec, mgmt_all, snap["cases"]),
             "source": det["ip"], "pivots": pivots, "escalations": esc, "close_request": req,
             "history": history, "allowed_actions": allowed_actions(summary, actor),
             "actor": actor, "actor_tier": actor_tier(actor) if actor else None,
@@ -2639,6 +2953,34 @@ def triage_action(key, action, body):
     trec = snap["cases"][key]
     summary = case_summary(case, STORE.all_alert_mgmt(), trec, snap["close_requests"], time.time())
     open_fps = _open_fps(case)
+
+    if action == "reopen":
+        # Undo an auto-triage close. Only alerts auto-triage closed are reopened; a close an analyst
+        # made keeps its own rules (Alerts page).
+        denied = authorize(actor, "case_reopen")
+        if denied:
+            return denied
+        mgmt_all = STORE.all_alert_mgmt()
+        fps = [fp for _, fp in case["items"]
+               if (mgmt_all.get(fp) or {}).get("auto_closed") and _member_status(mgmt_all, fp) == "Closed"]
+        if not fps:
+            return 409, {"error": "nothing to reopen: no alert in this case was closed by auto-triage"}
+        origins = {(mgmt_all[fp]["auto_closed"] or {}).get("case_key") for fp in fps} | {key}
+        note = body.get("comment") if isinstance(body.get("comment"), str) else None
+        res = STORE.apply_case_action(fps, [("status", {"status": "Open"})], actor, key, hints=_hints(case),
+                                      audit_action="AUTO_TRIAGE_REOPENED", audit_note=(note or "")[:500] or None)
+        now = _iso_now()
+
+        def upd(r):
+            for k in origins:
+                c = r["cases"].get(k)
+                if c is None:
+                    continue
+                c["auto"] = dict(c.get("auto") or {}, overridden_by=actor, overridden_at=now)
+                c["closed_at"], c["closed_by"] = now, None     # the triage clock restarts at the reopen
+        STORE.triage_update(upd)
+        EXPORTS.trigger()
+        return 200, {"ok": True, "reopened": True, "members": res}
 
     if action == "claim":
         denied = authorize(actor, "claim")
@@ -3082,6 +3424,15 @@ def _subscription_access(fields, now=None):
 
 
 def _capture_access_state(organization_id=None):
+    if os.environ.get("SOC_STANDALONE_CAPTURE") == "1" and STATE.mode == "live":
+        return {
+            "linked": False,
+            "allowed": True,
+            "read_only": False,
+            "organization_id": None,
+            "status": "local_lab",
+            "message": "Local Capstone SOC capture is active.",
+        }
     binding = STORE.capture_binding()
     bound_org = binding.get("organization_id")
     if not bound_org:
@@ -3589,7 +3940,11 @@ class Handler(BaseHTTPRequestHandler):
                     "status": "unavailable",
                     "message": f"Capture authorization could not be checked: {exc}",
                 })
-            etag = f'"v{STATE.version}-{int(time.time() // 30)}"'
+            t_from, t_to, terr = time_bounds(query)
+            if terr:
+                self.send_json(400, {"error": terr})
+                return
+            etag = f'"v{STATE.version}-{int(time.time() // 30)}-{t_from}-{t_to}"'
             if self.headers.get("If-None-Match") == etag:
                 self.send_response(304)
                 self.send_header("ETag", etag)
@@ -3597,7 +3952,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._security_headers()
                 self.end_headers()
                 return
-            body = json.dumps(_finite(build_state()), default=str, allow_nan=False).encode("utf-8")
+            body = json.dumps(_finite(build_state(t_from, t_to)), default=str, allow_nan=False).encode("utf-8")
             self.send(200, body, "application/json; charset=utf-8",
                       extra_headers=(("ETag", etag),))
             return
@@ -3701,7 +4056,11 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/alerts":
-            self.send_json(200, self._list_alerts(query))
+            t_from, t_to, terr = time_bounds(query)
+            if terr:
+                self.send_json(400, {"error": terr})
+                return
+            self.send_json(200, self._list_alerts(query, t_from, t_to))
             return
 
         m = ALERT_FP_RE.match(path)
@@ -3718,6 +4077,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send(404, b"not found", "text/plain")
                 return
             self.send_json(200, self._one_alert(fp))
+            return
+
+        if path == "/api/geo":
+            st = build_state()
+            self.send_json(200, geoip.geo_summary(st.get("feed") or [], GEO, demo=st.get("mode") == "demo"))
             return
 
         if path == "/api/metrics":
@@ -3770,7 +4134,11 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/events":
-            self.send_json(200, self._list_events(query))
+            t_from, t_to, terr = time_bounds(query)
+            if terr:
+                self.send_json(400, {"error": terr})
+                return
+            self.send_json(200, self._list_events(query, t_from, t_to))
             return
 
         m = EVENT_FP_RE.match(path)
@@ -4220,22 +4588,43 @@ class Handler(BaseHTTPRequestHandler):
         RUN_REQUESTS.set()
         self.send_json(200, {"ok": True})
 
-    def _list_alerts(self, query):
-        s = build_state()
-        feed = s["feed"]
+    def _list_alerts(self, query, t_from=None, t_to=None):
+        # Page the complete alert set. /api/state remains a bounded overview.
+        with STATE.lock:
+            data = STATE.alerts_data or {}
+            mode = STATE.mode
+            alerts = list(data.get("alerts", []))
+        mgmt_all = (DEMO_STORE if mode == "demo" else STORE).all_alert_mgmt()
+        active_sup = STORE.suppressions(active_only=True)
+        alerts = [a for a in alerts if in_time_range(a, t_from, t_to)]
+        if query.get("severity"):
+            allowed = set(query["severity"])
+            alerts = [a for a in alerts if a.get("severity") in allowed]
         who = (query.get("assigned_to") or [None])[0]
         if who:
-            feed = [f for f in feed if (f.get("management") or {}).get("assigned_to") == who]
+            alerts = [a for a in alerts if
+                      (mgmt_all.get(fp_hex(a)) or {}).get("assigned_to") == who]
         if (query.get("include_suppressed") or ["1"])[0] in ("0", "false", "no"):
-            feed = [f for f in feed if not f.get("suppressed")]
+            alerts = [a for a in alerts if not suppression_for(a, active_sup)]
         sort = (query.get("sort") or [None])[0]
         if sort == "severity":
             rank = {"Critical": 0, "High": 1, "Medium": 2, "Low": 3}
-            feed = sorted(feed, key=lambda f: (rank.get(f.get("severity"), 4), -(_parse_ts(f.get("time")) or 0)))
+            alerts.sort(key=lambda a: (rank.get(a.get("severity"), 4),
+                                       -(_parse_ts(a.get("timestamp")) or 0)))
         elif sort == "age":
-            feed = sorted(feed, key=lambda f: _parse_ts(f.get("time")) or 0)
-        return {"records": feed, "total": len(feed), "feed_limit": FEED_LIMIT,
-                "generated": s["totals"].get("generated"), "mode": s["mode"]}
+            alerts.sort(key=lambda a: _parse_ts(a.get("timestamp")) or 0)
+        else:
+            alerts.sort(key=lambda a: (a.get("_first_seen", 0), a.get("timestamp", "")), reverse=True)
+        try:
+            offset = max(0, int((query.get("offset") or ["0"])[0]))
+            limit = max(1, min(500, int((query.get("limit") or [str(FEED_LIMIT)])[0])))
+        except (TypeError, ValueError):
+            offset, limit = 0, FEED_LIMIT
+        now = time.time()
+        page = alerts[offset:offset + limit]
+        return {"records": [_alert_feed_record(a, now, mgmt_all, active_sup) for a in page],
+                "total": len(alerts), "offset": offset, "limit": limit,
+                "feed_limit": FEED_LIMIT, "generated": data.get("generated"), "mode": mode}
 
     def _one_alert(self, fp):
         a = _find_alert_by_fp(fp)
@@ -4261,11 +4650,12 @@ class Handler(BaseHTTPRequestHandler):
             "note": "alert may be absent if it has aged out of the feed; management record persists.",
         }
 
-    def _list_events(self, query):
+    def _list_events(self, query, t_from=None, t_to=None):
         # events are the same alerts but exposed with full details and filters
         with STATE.lock:
             alerts = list((STATE.alerts_data or {}).get("alerts", []))
-        filtered = [a for a in alerts if _match_event(a, query)]
+        filtered = [a for a in alerts if in_time_range(a, t_from, t_to) and _match_event(a, query)]
+        filtered.sort(key=lambda a: event_epoch(a) or 0, reverse=True)   # newest activity first
         try:
             limit = max(1, min(500, int((query.get("limit") or ["100"])[0])))
             offset = max(0, int((query.get("offset") or ["0"])[0]))
@@ -4274,11 +4664,17 @@ class Handler(BaseHTTPRequestHandler):
         slice_ = filtered[offset:offset + limit]
         records = []
         for a in slice_:
-            d = a.get("details") or {}
+            # Older Z-score alerts kept their evidence at the top level with an
+            # empty `details`; fall back to those keys so the columns aren't N/A.
+            d = dict(a.get("details") or {})
+            for k in ("zscore", "query_type", "feature", "value", "baseline_mean", "baseline_std", "query_time"):
+                if d.get(k) is None and a.get(k) is not None:
+                    d[k] = a[k]
             records.append({
                 "fp": fp_hex(a),
                 "alert_id": a.get("alert_id"),
                 "timestamp": a.get("timestamp"),
+                "event_time": event_time_iso(a),
                 "client_ip": a.get("client_ip"),
                 "domain": a.get("domain"),
                 "query_type": d.get("query_type"),
@@ -4542,6 +4938,7 @@ def main():
         if not Path(STATE.watch_dir).is_dir():
             sys.exit(f"Watch folder not found: {STATE.watch_dir}")
         load_alerts(force=True)          # show the last results straight away
+        auto_triage_pass()
         if STATE.alerts_data:
             with STATE.lock:
                 record_history()

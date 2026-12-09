@@ -58,7 +58,7 @@ instead of emitting unscored records. For demos without trained fusion, run the 
 ## One-command operation
 
 `scripts/soc.sh` starts and supervises the whole SOC in the background as two independent services:
-the **Detector** (push listener on :8787 + `dashboard/server.py` watch loop and dashboard on :9000) and the
+the **Detector** (push listener on :8787, live Python dashboard on private :9002, authenticated Go gateway on :9000) and the
 **Learner** (`scripts/learner.py`), which trains a candidate only on one of three triggers. They are linked only
 by `models/` and the gate (`scripts/compare_models.py` + `config/success_criteria.yaml`). Run it from WSL/Linux:
 
@@ -71,6 +71,10 @@ bash scripts/soc.sh logs learner -f  # or: logs detector / logs
 bash scripts/soc.sh restart learner  # restarting one service never touches the other
 bash scripts/soc.sh down             # clean stop; exit 1 if stray processes are left
 ```
+
+Open `http://127.0.0.1:9000/login` for the live SOC. The Go gateway requires the
+analyst's username, password, and access token; see [gateway setup](dashboard/go-gateway/README.md)
+for credential provisioning. `dashboard/go-gateway/run-local.sh` is a separate demo launcher.
 
 - **Settings:** `config/soc.yaml` (commented; another file with `SOC_CONFIG=...`). State in `runs/soc/`, logs in
   `logs/soc/` (rotated, 10 MB x 5). Each service restarts on its own with backoff (2 s doubling to 300 s).

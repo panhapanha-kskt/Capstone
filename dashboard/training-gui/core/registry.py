@@ -6,7 +6,7 @@ waits for no detection run, promotes with promote_model.sh (archives the old mod
 moves models/archive/), smoke-tests and rolls back by itself if the smoke test fails.
 "Confirm to override" can't skip that gate. Demo mode keeps the simple folder copy.
 """
-import json, re, shlex, shutil, subprocess
+import json, re, shlex, shutil, subprocess, time
 from datetime import datetime, timezone
 from . import settings as S
 from . import jobs
@@ -134,8 +134,14 @@ PART_B_CODES = {
 }
 
 
+# Not part of "trained the same way": the seed, and which split file a seed was pointed at. In a group of
+# seeds the first run makes or names the split and the others reuse its split_manifest.json, so these differ
+# between siblings by design. The gate itself checks that every seed used the same split (same sha256).
+PER_SEED_PARAMS = ("seed", "random_state", "new_split", "split_manifest")
+
+
 def _seedless(params):
-    return {k: v for k, v in (params or {}).items() if k not in ("seed", "random_state")}
+    return {k: v for k, v in (params or {}).items() if k not in PER_SEED_PARAMS}
 
 
 def _scoreable(x):
@@ -183,6 +189,47 @@ def _run_part_b(name: str, model_dirs: list):
     return _run_project(f"python3 scripts/part_b.py --name {shlex.quote(name)} --auto-promote {runs}")
 
 
+# What a failed gate check means and what to do about it, in the console's words.
+GATE_HELP = {
+    "seeds": "Train the same dataset and settings with more seeds (step 2: Random seeds 42, 43, 44).",
+    "same split": "The seeds were tested on different rows. Train them in one go so they share the first seed's split.",
+    "recall floor": "A seed misses too many attacks. Check the labels and the attack rows in the training data.",
+    "FPR within budget": "Too many false alarms on benign test rows for the budget in config/success_criteria.yaml. "
+                         "A 0.1% budget can only be shown with about 3,000 benign test rows: add benign data and "
+                         "make a fresh split, or raise the threshold.",
+    "versus current model": "The gate could not score the live model on this run's test rows.",
+    "recall vs current model": "The candidate catches fewer attacks than the live model on the same test rows.",
+    "false alarms vs current model": "The candidate raises more false alarms than the live model on the same test rows.",
+    "beats every rule baseline": "A simple rule scores at least as well as the model on this test set. If the rule is "
+                                 "perfect (for example the record-type rule when every tunnel uses TXT/NULL), the data "
+                                 "needs tunnels the rule misses and benign rows it flags.",
+    "twin-free": "Recall drops on test rows that have no exact copy in the training rows.",
+}
+
+
+def _gate_report(name: str, since: float) -> str:
+    """The failed checks of runs/<name>_gate.json (written by scripts/part_b.py), one per line with advice."""
+    f = S.PROJECT_DIR / "runs" / f"{name}_gate.json"
+    try:
+        if f.stat().st_mtime < since - 2:       # an older report is about an earlier attempt
+            return ""
+        checks = json.loads(f.read_text(encoding="utf-8")).get("checks") or []
+    except (OSError, json.JSONDecodeError, AttributeError):
+        return ""
+    lines = []
+    for c in checks:
+        if c.get("passed"):
+            continue
+        crit = str(c.get("criterion", ""))
+        help_ = next((h for k, h in GATE_HELP.items() if crit.startswith(k)), "")
+        lines.append(f"✕ {crit}: {str(c.get('detail', ''))[:300]}" + (f"\n   → {help_}" if help_ else ""))
+    if not lines:
+        return ""
+    passed = sum(1 for c in checks if c.get("passed"))
+    return (f"The gate passed {passed} of {len(checks)} checks. Failed:\n" + "\n".join(lines)
+            + f"\nFull report: runs/{f.name}")
+
+
 def _promote_capstone(reg, m):
     if not _scoreable(m):
         raise RuntimeError(f"{m['version']} can't go through the gate: its run folder has no merged_features_labeled.json "
@@ -190,14 +237,16 @@ def _promote_capstone(reg, m):
                            "score it against the live model. Train it again to get a run the gate can judge.")
     group = _siblings(reg, m)
     dirs = [jobs._dir(x["run_id"]) / "model" for x in group]
-    code, out = _run_part_b(f"console_{m['version']}", dirs)
+    name, began = f"console_{m['version']}", time.time()
+    code, out = _run_part_b(name, dirs)
     if code != 0:
         seeds = sorted((x["params"] or {}).get("seed", 42) for x in group)
         hint = (f" Only {len(group)} comparable run(s) (seed {', '.join(map(str, seeds))}); the gate needs >= 3 "
-                "different seeds — train the same dataset and settings with seed 43 and 44, then Promote again.") \
-            if len(group) < 3 else ""
+                "different seeds — in step 2 set Random seeds to 42, 43, 44 for the same dataset and settings, "
+                "then Promote again.") if len(group) < 3 else ""
+        report = _gate_report(name, began) if code == 1 else ""
         raise RuntimeError(PART_B_CODES.get(code, f"part_b exit {code}.") + hint
-                           + "\n" + "\n".join(out.strip().splitlines()[-8:]))
+                           + "\n" + (report or "\n".join(out.strip().splitlines()[-8:])))
     # part_b picks the median-seed run; record that one as production.
     hit = re.search(r"promoted (\S+)", out)
     chosen = next((x for x in group if hit and x["run_id"] in hit.group(1)), m)

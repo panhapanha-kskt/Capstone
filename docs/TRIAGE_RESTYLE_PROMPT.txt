@@ -1,0 +1,85 @@
+Restyle the Triage page of my DNSGuard SOC dashboard to match the attached reference
+screenshot (a dark "AI SOC / Auto Triage" dashboard). Borrow its design language only:
+do not copy its logo, product name, or tenant label. Keep my product name "DNS Operations".
+
+PROJECT
+- Capstone project: DNS traffic anomaly detection with a SOC dashboard.
+- Server: dashboard/server.py, Python standard library http.server, no framework.
+  Demo run: /home/Panha/dns-venv/bin/python3 dashboard/server.py --demo --port 9000
+- Page to restyle: /triage
+    dashboard/triage.html                    page shell, loads the files below
+    dashboard/static/js/triage.js            all rendering: renderCounts, renderQueue, renderCase, loadMe
+    dashboard/static/css/soc-workbench.css   theme tokens on body.soc-workbench, shared with other pages
+    dashboard/static/css/soc.css, shell.css  base styles and shared shell
+    dashboard/static/js/chrome.js            shared sidebar and top bar (keep the sidebar)
+- Auto-triage is RULE-BASED, not an AI model. Logic is in dashboard/autotriage.py:
+    AT-CLOSE-1  auto_close  benign indicators only, trusted domain, low ML score
+    AT-ROUTE-1  route       tunnel indicators agree; escalation recommended, an analyst still decides
+    AT-REVIEW   review      needs an analyst
+
+DATA THAT ALREADY EXISTS (use these, do not invent fields)
+- GET /api/triage/queue: rows with key, label, client, priority, members, open_members, status,
+  owner, first_seen_at, ack_breached, triage_breached, ml_max, rules, auto_closed,
+  auto {action, rule, reason, at}; and counts {total, alerts, mine, unassigned, sla_breached,
+  pending_approval, auto_closed, routed, by_status, by_severity}.
+- GET /api/metrics: auto_triage {enabled, funnel {alerts_ingested, cases, auto_closed_cases,
+  auto_closed_alerts, routed_cases, needs_review_cases}, analyst_hours_saved,
+  minutes_saved_per_case, note}.
+- GET /api/triage/me: the current analyst's own numbers (open cases, claimed, closed, MTTA).
+
+WHAT TO BUILD
+1. Theme. Near-black background, flat panels with 1px hairline borders, no gradient glow.
+   One accent colour. Colour is used only for meaning: severity and auto-triage outcome.
+   Status ("Open", "Closed") becomes neutral grey so it no longer shares orange with "High".
+2. Typography. A monospace stack for numbers, times, IPs, case ids and small uppercase labels;
+   the existing sans for sentences. System fonts only (see constraints).
+3. KPI strip. One panel with hairline dividers replacing the separate stat tiles. Tiles:
+   Alerts ingested, Cases, Auto-closed, Escalation recommended, Needs analyst, Analyst hours saved.
+   Mark "hours saved" as an estimate and show the existing note as a tooltip.
+4. Case queue as a dense table instead of tall cards, at least 8 rows visible at 1080p.
+   Columns: First seen, Case (label + client IP), Severity, Auto-triage outcome, ML score,
+   Status / owner.
+   - Outcome chip from auto.action: "Auto-closed", "Escalation recommended", "Needs analyst",
+     with the rule id (AT-CLOSE-1 etc.) as secondary text.
+   - "ML score" shows ml_max. Do not call it "confidence" and do not add an "AI verdict" column.
+   - SLA breach is a small marker in the row, not a line of red text.
+   - Keep row selection, paging, keyboard navigation and the 3-second polling working.
+5. Filters. One compact filter bar above the table (queue view, group, severity, search).
+   Remove the duplicate chip row; each filter exists once. "27 cases · 78 alerts" becomes plain
+   text, not a chip.
+6. Outcome mix. A small panel showing auto-closed / escalation recommended / needs analyst from
+   the funnel, drawn as inline SVG (donut or stacked bar) with a legend showing counts and percent.
+   Do not add a per-day chart: there is no per-day endpoint yet.
+7. Case detail, same style.
+   - Show the recommendation once: merge the "Next step" banner, "Auto-triage recommends
+     escalation" and "Automated assessment" into one block with the rule, reason and evidence.
+   - Fix the duplicated "Tier 2: Tier 2:" text in the next-step banner.
+   - Decision rail: the recommended action is the single prominent button; the others are
+     neutral. Escalate must not be red unless it is destructive. Keep the c / x / e shortcuts.
+8. Header. Shrink the title block so the queue and case start higher on the page.
+
+CONSTRAINTS
+- The server sends a strict Content-Security-Policy: default-src 'self', scripts need a nonce.
+  No CDNs, no web fonts, no chart libraries, no external images, no inline event handlers
+  (onclick= etc.). Plain JS, CSS and inline SVG only.
+- Do not change API routes, response shapes, or autotriage.py decision logic. Frontend work only.
+  If a number is not available from the endpoints above, leave it out and tell me.
+- Escape all server data with the existing esc() helper.
+- Removed pages must stay removed: no links to /classic, /health, /incidents, /usecases.
+- soc-workbench.css is shared. After changing tokens, check /alerts, /events, /devices and /soc
+  still look right, or scope the new rules to .soc-triage.
+- Keep it accessible: visible focus states, text contrast of at least 4.5:1, never colour alone
+  to carry meaning, respect prefers-reduced-motion.
+- Do not commit or push.
+
+VERIFY BEFORE YOU REPORT
+- /home/Panha/dns-venv/bin/python3 -m pytest tests/test_dashboard_triage.py \
+    tests/test_dashboard_soc.py tests/test_auto_triage.py -q
+  Update any test that asserts old markup, and say which ones you changed.
+- node --check dashboard/static/js/triage.js
+- Start a demo server on a spare port with SOC_DASHBOARD_DATA_DIR set to a temp folder (so it does
+  not share data with my running server), open /triage in a browser, and check: the table renders,
+  filters work, selecting a row loads the case, Claim / Close / Escalate still work, and the
+  browser console shows no CSP errors.
+- Tell me what you changed file by file, what you could not verify, and anything you left out
+  because the data does not exist.

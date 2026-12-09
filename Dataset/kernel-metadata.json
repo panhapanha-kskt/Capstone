@@ -1,0 +1,27 @@
+{
+  "id": "raman209/cyber-attack-data-exploration",
+  "id_no": 44902275,
+  "title": "Cyber Attack Data Exploration",
+  "code_file": "cyber-attack-data-exploration.ipynb",
+  "language": "python",
+  "kernel_type": "notebook",
+  "is_private": false,
+  "enable_gpu": false,
+  "enable_tpu": false,
+  "enable_internet": true,
+  "keywords": [
+    "numpy",
+    "pandas",
+    "data visualization",
+    "data cleaning",
+    "matplotlib"
+  ],
+  "dataset_sources": [
+    "teamincribo/cyber-security-attacks"
+  ],
+  "kernel_sources": [],
+  "competition_sources": [],
+  "model_sources": [],
+  "docker_image": "gcr.io/kaggle-images/python@sha256:06be44bb0cdd920e11adfa5aac1927b61741655325d2d62aa18a300c7cc2e8e8",
+  "machine_shape": "None"
+}

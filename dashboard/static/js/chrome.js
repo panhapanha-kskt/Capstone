@@ -7,18 +7,12 @@
   "use strict";
 
   const NAV = [
-    {href:"/admin", label:"Admin Console", key:"admin"},
-    {href:"/customer", label:"Customer Dashboard", key:"customer"},
     {href:"/soc", label:"Monitoring overview", key:"soc"},
-    {href:"/usecases", label:"Monitoring use cases", key:"usecases"},
     {href:"/triage", label:"Triage", key:"triage"},
     {href:"/alerts", label:"Alerts", key:"alerts"},
     {href:"/events", label:"Event explorer", key:"events"},
-    {href:"/incidents", label:"Incidents", key:"incidents"},
     {href:"/devices", label:"Sources & collection", key:"devices"},
-    {href:"/health", label:"Pipeline health", key:"health"},
     {href:"/training", label:"Model training", key:"training"},
-    {href:"/classic", label:"Classic dashboard", key:"classic"},
   ];
 
   function esc(s){
@@ -83,9 +77,9 @@
   }
 
   // Conditional GET of /api/state: resolves to null when the server answers 304 (nothing changed).
-  async function fetchState(etagRef){
+  async function fetchState(etagRef, qs){
     const headers = etagRef && etagRef.etag ? {"If-None-Match": etagRef.etag} : {};
-    const r = await fetch("/api/state", {cache:"no-store", headers});
+    const r = await fetch("/api/state" + (qs ? "?" + qs : ""), {cache:"no-store", headers});
     if (r.status === 304) return null;
     if (!r.ok) throw new Error("HTTP "+r.status);
     const state = await r.json();
@@ -95,7 +89,8 @@
 
   // GET /api/state polling helper; onUpdate(state) gets called when state.version changes.
   // Pauses while the tab is hidden and catches up as soon as it is visible again.
-  function pollState(onUpdate, interval, onStatus = ()=>{}){
+  // queryFn (optional) returns a query string, e.g. the time range, added to every request.
+  function pollState(onUpdate, interval, onStatus = ()=>{}, queryFn = null){
     let version = -1, alive = true, failed = 0, busy = false, queued = false, lastSuccess = null;
     const etagRef = {etag:null};
     async function tick(force){
@@ -107,7 +102,7 @@
       busy = true;
       try {
         if (force || failed >= 2) etagRef.etag = null;
-        const s = await fetchState(etagRef);
+        const s = await fetchState(etagRef, queryFn ? queryFn() : "");
         if (!alive) return;
         failed = 0;
         if (s === null){
@@ -305,6 +300,170 @@
     return main;
   }
 
+  /* ── time range (shared by Alerts and Event explorer) ─────────────────────────────
+     Modelled on the Wazuh / OpenSearch Dashboards picker: a quick menu of relative ranges,
+     "Show dates" to see the resolved bounds, and a custom absolute range. The choice is kept
+     in localStorage so both pages use the same range. Relative ranges are stored as
+     "last N units" and resolved to epoch seconds at request time, so they keep sliding. */
+  const TR_KEY = "soc.timeRange";
+  const TR_UNITS = {m:["minute",60], h:["hour",3600], d:["day",86400], w:["week",604800]};
+  const TR_COMMON = [
+    {mode:"today"}, {mode:"yesterday"}, {mode:"week"},
+    {mode:"rel", n:15, unit:"m"}, {mode:"rel", n:30, unit:"m"}, {mode:"rel", n:1, unit:"h"},
+    {mode:"rel", n:3, unit:"h"}, {mode:"rel", n:12, unit:"h"}, {mode:"rel", n:24, unit:"h"},
+    {mode:"rel", n:7, unit:"d"}, {mode:"rel", n:30, unit:"d"}, {mode:"rel", n:90, unit:"d"},
+    {mode:"all"},
+  ];
+  const TR_DEFAULT = {mode:"rel", n:24, unit:"h"};
+  function trValid(r){
+    if (!r || typeof r !== "object") return false;
+    if (["today","yesterday","week","all"].includes(r.mode)) return true;
+    if (r.mode === "rel") return Number.isInteger(r.n) && r.n > 0 && r.n <= 100000 && !!TR_UNITS[r.unit];
+    if (r.mode === "abs") return Number.isFinite(r.from) && Number.isFinite(r.to) && r.from < r.to;
+    return false;
+  }
+  function trGet(){
+    try { const r = JSON.parse(localStorage.getItem(TR_KEY)); if (trValid(r)) return r; } catch(e){}
+    return TR_DEFAULT;
+  }
+  function trSet(r){
+    if (!trValid(r)) return;
+    try { localStorage.setItem(TR_KEY, JSON.stringify(r)); } catch(e){}
+  }
+  // → {from, to} in epoch seconds (either may be null = unbounded). from inclusive, to exclusive.
+  function trResolve(r = trGet()){
+    const now = Date.now() / 1000;
+    const day0 = new Date(); day0.setHours(0,0,0,0);
+    const d0 = day0.getTime() / 1000;
+    switch (r.mode){
+      case "all": return {from:null, to:null};
+      case "today": return {from:d0, to:d0 + 86400};
+      case "yesterday": return {from:d0 - 86400, to:d0};
+      case "week": { const w = new Date(day0); w.setDate(w.getDate() - ((w.getDay() + 6) % 7));   // Monday
+                     return {from:w.getTime() / 1000, to:d0 + 86400}; }
+      case "abs": return {from:r.from, to:r.to};
+      default: return {from:now - r.n * TR_UNITS[r.unit][1], to:now};
+    }
+  }
+  function trLabel(r = trGet()){
+    switch (r.mode){
+      case "all": return "All time";
+      case "today": return "Today";
+      case "yesterday": return "Yesterday";
+      case "week": return "This week";
+      case "abs": return fmtStamp(r.from) + " → " + fmtStamp(r.to);
+      default: return `Last ${r.n} ${TR_UNITS[r.unit][0]}${r.n === 1 ? "" : "s"}`;
+    }
+  }
+  function trQuery(){
+    const {from, to} = trResolve();
+    const q = [];
+    // Whole seconds keep the query string (and the /api/state ETag) stable within a second.
+    if (from != null) q.push("from=" + Math.floor(from));
+    if (to != null) q.push("to=" + Math.ceil(to));
+    return q.join("&");
+  }
+  const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+  // "Dec 6, 2026 @ 07:51:53" from epoch seconds or an ISO string; "—" when missing/invalid.
+  function fmtStamp(v){
+    if (v == null || v === "") return "—";
+    const d = typeof v === "number" ? new Date(v * 1000) : new Date(String(v).replace(" ", "T"));
+    if (isNaN(d.getTime())) return "—";
+    const p = n => String(n).padStart(2,"0");
+    return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()} @ ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+  function toLocalInput(sec){   // epoch seconds → value for <input type="datetime-local">
+    const d = new Date(sec * 1000), p = n => String(n).padStart(2,"0");
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+
+  // Mounts the picker into `host`. onChange() runs after the range changes or Refresh is pressed.
+  function timePicker(host, onChange = ()=>{}){
+    let showDates = false;
+    host.classList.add("tp");
+    host.innerHTML = `
+      <button type="button" class="tp-quick" aria-haspopup="dialog" aria-expanded="false" aria-label="Choose time range">
+        <span aria-hidden="true">&#128197; &#9662;</span></button>
+      <button type="button" class="tp-label" title="Choose time range"></button>
+      <button type="button" class="tp-dates"></button>
+      <button type="button" class="tp-refresh"><span aria-hidden="true">&#10227;</span> Refresh</button>
+      <div class="tp-pop" role="dialog" aria-label="Time range" hidden>
+        <div class="tp-h">Quick select</div>
+        <div class="tp-row">
+          <span>Last</span>
+          <input type="number" class="tp-n" min="1" max="100000" step="1" aria-label="Amount">
+          <select class="tp-unit" aria-label="Unit">
+            ${Object.entries(TR_UNITS).map(([k,[name]])=>`<option value="${k}">${name}s</option>`).join("")}
+          </select>
+          <button type="button" class="tp-apply-rel">Apply</button>
+        </div>
+        <div class="tp-h">Commonly used</div>
+        <div class="tp-common">
+          ${TR_COMMON.map((r,i)=>`<button type="button" data-i="${i}">${esc(trLabel(r))}</button>`).join("")}
+        </div>
+        <div class="tp-h">Custom range</div>
+        <div class="tp-row">
+          <input type="datetime-local" class="tp-from" aria-label="Start">
+          <span>&rarr;</span>
+          <input type="datetime-local" class="tp-to" aria-label="End">
+          <button type="button" class="tp-apply-abs">Apply</button>
+        </div>
+        <div class="tp-err" role="alert" hidden></div>
+      </div>`;
+    const $ = sel => host.querySelector(sel);
+    const pop = $(".tp-pop"), quick = $(".tp-quick"), err = $(".tp-err");
+    function paint(){
+      const r = trGet(), b = trResolve(r);
+      const dates = r.mode === "all" ? "All time"
+        : fmtStamp(b.from) + " → " + (r.mode === "rel" ? "now" : fmtStamp(b.to));
+      $(".tp-label").textContent = showDates ? dates : trLabel(r);
+      $(".tp-label").title = dates;
+      $(".tp-dates").textContent = showDates ? "Hide dates" : "Show dates";
+      $(".tp-dates").hidden = r.mode === "abs" || r.mode === "all";
+    }
+    function open(v){
+      pop.hidden = !v;
+      quick.setAttribute("aria-expanded", String(v));
+      if (!v) return;
+      const r = trGet(), b = trResolve(r), now = Date.now() / 1000;
+      $(".tp-n").value = r.mode === "rel" ? r.n : 24;
+      $(".tp-unit").value = r.mode === "rel" ? r.unit : "h";
+      $(".tp-from").value = toLocalInput(b.from != null ? b.from : now - 86400);
+      $(".tp-to").value = toLocalInput(b.to != null ? b.to : now);
+      err.hidden = true;
+    }
+    function choose(r){
+      trSet(r); open(false); paint(); onChange();
+    }
+    function fail(msg){ err.textContent = msg; err.hidden = false; }
+    quick.addEventListener("click", ()=>open(pop.hidden));
+    $(".tp-label").addEventListener("click", ()=>open(pop.hidden));
+    $(".tp-dates").addEventListener("click", ()=>{ showDates = !showDates; paint(); });
+    $(".tp-refresh").addEventListener("click", ()=>{ paint(); onChange(); });
+    $(".tp-common").addEventListener("click", e=>{
+      const b = e.target.closest("button[data-i]");
+      if (b) choose(TR_COMMON[Number(b.dataset.i)]);
+    });
+    $(".tp-apply-rel").addEventListener("click", ()=>{
+      const r = {mode:"rel", n:Number($(".tp-n").value), unit:$(".tp-unit").value};
+      trValid(r) ? choose(r) : fail("Enter a whole number greater than 0.");
+    });
+    $(".tp-apply-abs").addEventListener("click", ()=>{
+      const from = new Date($(".tp-from").value).getTime() / 1000, to = new Date($(".tp-to").value).getTime() / 1000;
+      if (!Number.isFinite(from) || !Number.isFinite(to)) return fail("Enter both a start and an end.");
+      if (from >= to) return fail("The start must be before the end.");
+      choose({mode:"abs", from, to});
+    });
+    const onDoc = e => { if (!pop.hidden && !host.contains(e.target)) open(false); };
+    const onKey = e => { if (e.key === "Escape" && !pop.hidden){ open(false); quick.focus(); } };
+    document.addEventListener("click", onDoc);
+    document.addEventListener("keydown", onKey);
+    paint();
+    return {paint, destroy(){ document.removeEventListener("click", onDoc); document.removeEventListener("keydown", onKey); host.innerHTML = ""; }};
+  }
+
   global.SOC = {mount, pollState, pollJSON, fetchState, patchList, apiGET, apiPOST, fmtDate, relTime, esc, NAV,
-                POST_HEADERS, analysts, actor, setActor, tierOf, updateChromeFromState, markDisconnected};
+                POST_HEADERS, analysts, actor, setActor, tierOf, updateChromeFromState, markDisconnected,
+                timePicker, fmtStamp,
+                timeRange:{get:trGet, set:trSet, resolve:trResolve, label:trLabel, query:trQuery}};
 })(window);

@@ -1,43 +1,43 @@
 {
-  "records": 8152,
+  "records": 16088,
   "mode": "production",
   "fusion": "lr",
-  "fusion_threshold": 0.4875471389381998,
-  "tier_source": "legacy_fixed",
+  "fusion_threshold": 0.504458567390002,
+  "tier_source": "v1_in_sample_val",
   "fusion_method": {
-    "lr": 8152
+    "lr": 16088
   },
   "fusion_status": {
-    "ok": 8152
+    "ok": 16088
   },
   "path_b": "ok",
-  "path_b_covered": 8133,
-  "path_b_missing": 19,
+  "path_b_covered": 16065,
+  "path_b_missing": 23,
   "path_a_missing": 0,
-  "alarms": 8133,
-  "alarms_or_rule": 8134,
+  "alarms": 13240,
+  "alarms_or_rule": 14037,
   "suppressed_by_allowlist": 0,
   "features_filled": null,
   "tiers": {
     "HIGH": {
-      "records": 8131,
-      "share": 0.997423945044161,
-      "expected_benign_per_10k": null
+      "records": 13240,
+      "share": 0.8229736449527598,
+      "expected_benign_per_10k": 10.0
     },
     "MEDIUM": {
-      "records": 2,
-      "share": 0.0002453385672227674,
-      "expected_benign_per_10k": null
+      "records": 677,
+      "share": 0.04208105420188961,
+      "expected_benign_per_10k": 90.0
     },
     "LOW": {
-      "records": 0,
-      "share": 0.0,
-      "expected_benign_per_10k": null
+      "records": 209,
+      "share": 0.012991049229239184,
+      "expected_benign_per_10k": 900.0
     },
     "CLEAN": {
-      "records": 19,
-      "share": 0.0023307163886162907,
-      "expected_benign_per_10k": null
+      "records": 1962,
+      "share": 0.12195425161611138,
+      "expected_benign_per_10k": 9000.0
     },
     "UNSCORED": {
       "records": 0,

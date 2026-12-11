@@ -105,7 +105,7 @@ function App() {
               planId: selectedPlan.id,
             });
           } catch (error) {
-            console.error("Demo checkout error:", error);
+            console.error("Checkout error:", error);
             throw error;
           }
         }}
@@ -129,13 +129,6 @@ function App() {
   }
   return (
     <div className="website">
-      <div className="demo-environment-banner">
-        <span>DEMO ENVIRONMENT</span>
-        <p>
-          Checkout activates simulated access only. No payment is collected,
-          and no production license or installer is issued.
-        </p>
-      </div>
       {/* Navigation */}
       <header className="navbar">
         <a href="#home" className="brand">
@@ -157,7 +150,7 @@ function App() {
               setShowAuth(true);
             }}
           >
-            DNS Test Lab
+            Input Domain
           </a>
         </nav>
 
@@ -181,7 +174,7 @@ function App() {
               setShowAuth(true);
             }}
           >
-            Start Demo <span>↗</span>
+            Get Started <span>↗</span>
           </a>
         </div>
       </header>
@@ -292,7 +285,7 @@ function App() {
                       <svg
                         viewBox="0 0 500 150"
                         preserveAspectRatio="none"
-                        aria-label="Illustrative DNS activity chart"
+                        aria-label="DNS activity chart"
                       >
                         <defs>
                           <linearGradient
@@ -359,8 +352,8 @@ function App() {
             <div className="floating-status">
               <span className="status-icon">✓</span>
               <div>
-                <strong>Product preview</strong>
-                <small>Illustrative data only</small>
+                <strong>Live detection</strong>
+                <small>DNS threats flagged as they happen</small>
               </div>
             </div>
           </div>
@@ -388,9 +381,9 @@ function App() {
               <span className="gradient-text">A Difference.</span>
             </h2>
             <p>
-              These cards preview the intended service experience. The current
-              prototype focuses on local DNS logs and detection; integrations,
-              real-time delivery, and support tiers are not connected.
+              DNSGuard analyzes your DNS logs, detects tunneling and other
+              suspicious activity, and gives your team a SOC console to
+              investigate every alert.
             </p>
           </div>
 
@@ -469,15 +462,15 @@ function App() {
         {/* Pricing */}
         <section className="pricing-section section-container" id="pricing">
           <div className="section-heading">
-            <span className="eyebrow">DEMO PLANS</span>
+            <span className="eyebrow">PLANS</span>
             <h2>
               Plans for Your
               <br />
               <span className="gradient-text">DNS Visibility.</span>
             </h2>
             <p>
-              Review the prototype plans available for your organization's DNS
-              monitoring needs.
+              Choose the plan that fits your organization's DNS monitoring
+              needs.
             </p>
           </div>
 
@@ -500,8 +493,8 @@ function App() {
             </div>
 
             <p>
-              Illustrative pricing only. Checkout uses mock outcomes and never
-              collects a real payment.
+              Every plan includes an access token for the DNSGuard SOC
+              console. Change or cancel at any time.
             </p>
           </div>
 
@@ -526,9 +519,9 @@ function App() {
                   </div>
 
                   <div className="plan-total">
-                    <span>Illustrative plan value</span>
+                    <span>Billed {billingInterval}</span>
                     <strong>{formatMoney(priceCents)}</strong>
-                    <small>{billingInterval} · demo only</small>
+                    <small>{priceCents === 0 ? "14-day trial" : "cancel any time"}</small>
                   </div>
 
                   <div className="plan-divider"></div>
@@ -550,15 +543,15 @@ function App() {
                     }
                     onClick={() => selectPlan(plan)}
                   >
-                    Start Demo <span>↗</span>
+                    Get Started <span>↗</span>
                   </button>
                 </article>
               );
             })}
           </div>
           <p className="pricing-disclaimer">
-            No real payment or billing entitlement is connected. Only the
-            “Test success” mock outcome activates demo access.
+            Prices are in US dollars. Your SOC access token is issued when
+            checkout completes.
           </p>
         </section>
 

@@ -12,13 +12,14 @@
 #                                        # Settings > General in the web console, or
 #                                        # GET /api/user/session/get
 #
-# Needs: git, a .NET SDK new enough for the target server's TargetFramework. Installs nothing
-# system-wide if DOTNET is already set to a local SDK:
-#   DOTNET=~/.dotnet10/dotnet ./build.sh 15.6.2
+# Needs: git, zip, and either Docker (preferred: builds in Microsoft's official .NET SDK image,
+# nothing installed on this PC) or a .NET SDK new enough for the server's TargetFramework.
+#   ./build.sh 15.6.2                              # Docker if usable, else a local dotnet
+#   BUILD_WITH=docker ./build.sh 15.6.2            # force Docker
+#   DOTNET=~/.dotnet10/dotnet ./build.sh 15.6.2    # force a local SDK
 set -euo pipefail
 
 VERSION="${1:?usage: ./build.sh <technitium-version>, e.g. ./build.sh 15.6.2 - check yours at Settings > General}"
-DOTNET="${DOTNET:-dotnet}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Kept inside the project (not $HOME) so everything this lab needs lives under one directory -
 # cloned Technitium source + build output, not hand-written code, so it's .gitignore'd.
@@ -55,20 +56,54 @@ TFM="$(grep -oP '(?<=<TargetFramework>)[^<]+' \
     "$BUILD_DIR/DnsServer/DnsServerCore.ApplicationCommon/DnsServerCore.ApplicationCommon.csproj")"
 echo "Detected TargetFramework: $TFM"
 
+# Docker when usable (and no local SDK was asked for), else a local dotnet.
+if [ -z "${BUILD_WITH:-}" ]; then
+    if [ -z "${DOTNET:-}" ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+        BUILD_WITH=docker
+    else
+        BUILD_WITH=local
+    fi
+fi
+INFRA="$(cd "$HERE/.." && pwd)"
+BUILD_DIR="$(cd "$BUILD_DIR" && pwd)"
+REFS_DIR="$BUILD_DIR/refs"
+if [ "$BUILD_WITH" = "docker" ]; then
+    case "$BUILD_DIR" in "$INFRA"/*) ;; *)
+        echo "error: with Docker, TECHNITIUM_BUILD_DIR must be inside $INFRA" >&2; exit 1 ;;
+    esac
+    SDK_IMAGE="mcr.microsoft.com/dotnet/sdk:${TFM#net}"
+    echo "Building with Docker ($SDK_IMAGE) ..."
+    docker pull -q "$SDK_IMAGE" >/dev/null
+    # Runs "dotnet <args>" in the SDK image with infra/ mounted at /infra (paths rewritten).
+    # Runs as this user so build output isn't owned by root; NuGet cache kept in the build dir.
+    dotnet_run() {
+        local args=() arg
+        for arg in "$@"; do args+=("${arg//$INFRA//infra}"); done
+        docker run --rm -u "$(id -u):$(id -g)" \
+            -e HOME=/tmp -e DOTNET_CLI_HOME=/tmp -e DOTNET_CLI_TELEMETRY_OPTOUT=1 \
+            -e DOTNET_NOLOGO=1 -e NUGET_PACKAGES="/infra/${BUILD_DIR#"$INFRA"/}/.nuget" \
+            -v "$INFRA:/infra" -w /infra "$SDK_IMAGE" dotnet "${args[@]}"
+    }
+else
+    DOTNET="${DOTNET:-dotnet}"
+    echo "Building with local SDK: $DOTNET"
+    dotnet_run() { "$DOTNET" "$@"; }
+fi
+
 echo "Building TechnitiumLibrary.Net.dll ..."
-"$DOTNET" build -c Release "$BUILD_DIR/TechnitiumLibrary/TechnitiumLibrary.Net" >/dev/null
+dotnet_run build -c Release "$BUILD_DIR/TechnitiumLibrary/TechnitiumLibrary.Net" >/dev/null
 cp "$BUILD_DIR/TechnitiumLibrary/bin/TechnitiumLibrary.Net.dll" \
    "$BUILD_DIR/TechnitiumLibrary/bin/TechnitiumLibrary.dll" \
    "$REFS_DIR/"
 
 echo "Building DnsServerCore.ApplicationCommon.dll ..."
-"$DOTNET" build -c Release "$BUILD_DIR/DnsServer/DnsServerCore.ApplicationCommon" >/dev/null
+dotnet_run build -c Release "$BUILD_DIR/DnsServer/DnsServerCore.ApplicationCommon" >/dev/null
 cp "$BUILD_DIR/DnsServer/DnsServerCore.ApplicationCommon/bin/Release/DnsServerCore.ApplicationCommon.dll" "$REFS_DIR/"
 
 echo "Building PushLogger.dll ..."
 OUT_DIR="$BUILD_DIR/PushLogger-out"
 rm -rf "$OUT_DIR"
-"$DOTNET" publish "$HERE/PushLogger" -c Release -o "$OUT_DIR" \
+dotnet_run publish "$HERE/PushLogger" -c Release -o "$OUT_DIR" \
     -p:TechnitiumRefDir="$REFS_DIR" \
     -p:TechnitiumTargetFramework="$TFM" \
     --self-contained false >/dev/null

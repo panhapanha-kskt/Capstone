@@ -23,11 +23,12 @@ import {
 } from "./demoService";
 import { createDemoInvoicePdf } from "./invoicePdf";
 import Checkout from "./Checkout";
+import DnsZoneManager from "./DnsZoneManager";
 import "./CustomerSaaSDashboard.css";
 
 const navigation = [
   ["overview", "Overview", "⌂"],
-  ["dns-test", "DNS Test Lab", "⌁"],
+  ["dns-test", "Input Domain", "⌁"],
   ["subscription", "Subscription", "◇"],
   ["billing", "Billing", "▤"],
   ["activation", "Activation Keys", "⌑"],
@@ -35,8 +36,10 @@ const navigation = [
   ["settings", "Settings", "⚙"],
 ];
 
+// The SOC gateway started by `bash scripts/soc.sh up` (analyst login on the
+// same port). Override with VITE_DASHBOARD_API_URL for another address.
 const LOCAL_DASHBOARD_API =
-  import.meta.env.VITE_DASHBOARD_API_URL || "http://127.0.0.1:9001";
+  import.meta.env.VITE_DASHBOARD_API_URL || "http://127.0.0.1:9000";
 
 async function requestDnsTest(path, options = {}) {
   const response = await fetch(`${LOCAL_DASHBOARD_API}${path}`, {
@@ -53,6 +56,66 @@ async function requestDnsTest(path, options = {}) {
     throw new Error(data.error || data.detail || `Local dashboard returned ${response.status}.`);
   }
   return data;
+}
+
+const RECORD_TYPE_HINTS = {
+  A: "IPv4 address",
+  AAAA: "IPv6 address",
+  CNAME: "alias",
+  ANAME: "alias at the zone apex",
+  DNAME: "redirect a subtree",
+  NS: "name server",
+  PTR: "reverse pointer",
+  MX: "mail server",
+  TXT: "text",
+  SRV: "service location",
+  CAA: "certificate authority",
+  URI: "URI",
+  NAPTR: "naming authority pointer",
+  SSHFP: "SSH fingerprint",
+  TLSA: "TLS certificate (DANE)",
+  SVCB: "service binding",
+  HTTPS: "HTTPS service binding",
+  SOA: "zone authority (lookup only)",
+};
+
+const FIELD_PLACEHOLDERS = {
+  ipAddress: "203.0.113.10",
+  cname: "www or cdn.example.net",
+  aname: "lb.example.net",
+  dname: "other-domain.com",
+  nameServer: "ns1",
+  ptrName: "host.mycompany.com",
+  exchange: "mail",
+  text: "v=spf1 mx -all",
+  target: "sip",
+  value: "letsencrypt.org",
+  port: "5060",
+  uri: "https://www.mycompany.com/",
+  naptrServices: "SIP+D2U",
+  naptrReplacement: "_sip._udp",
+  sshfpFingerprint: "hex fingerprint",
+  tlsaCertificateAssociationData: "hex hash of the certificate",
+  svcTargetName: ". or svc",
+  svcParams: "alpn=h2 port=443",
+};
+
+const FIELD_DEFAULTS = {
+  preference: "10", priority: "10", weight: "5", flags: "0", uriPriority: "10", uriWeight: "1",
+  naptrOrder: "100", naptrPreference: "10", svcPriority: "1",
+};
+
+function fieldValue(field, values) {
+  if (values[field.param] !== undefined) return values[field.param];
+  if (field.kind === "choice") return field.choices[0];
+  return FIELD_DEFAULTS[field.param] ?? "";
+}
+
+// A record is simulated once any of its text fields is filled; numbers and choices have defaults.
+function isSimulation(fieldSpecs, values) {
+  return fieldSpecs.some(
+    (field) => field.kind !== "int" && field.kind !== "choice" && String(values[field.param] ?? "").trim() !== "",
+  );
 }
 
 const sampleData = {
@@ -198,6 +261,8 @@ export default function CustomerSaaSDashboard({
   const [domainStatus, setDomainStatus] = useState("not_added");
   const [members, setMembers] = useState([]);
   const [subscriptions, setSubscriptions] = useState([]);
+  // Re-checked every minute so a subscription that ends while the page is open stops counting.
+  const [clock, setClock] = useState(() => Date.now());
   const [invoices, setInvoices] = useState([]);
   const [keys, setKeys] = useState([]);
   const [activity, setActivity] = useState([]);
@@ -217,6 +282,10 @@ export default function CustomerSaaSDashboard({
   const [dnsError, setDnsError] = useState("");
   const [dnsTestDomain, setDnsTestDomain] = useState("");
   const [dnsTestType, setDnsTestType] = useState("A");
+  // Record fields (by Technitium API parameter). Filled → simulated in Technitium; empty → lookup only.
+  const [dnsRecord, setDnsRecord] = useState({});
+  const [recordTypes, setRecordTypes] = useState(null);
+  const [zoneRefresh, setZoneRefresh] = useState(0);
   const [dnsTestLoading, setDnsTestLoading] = useState(false);
   const [dnsTestError, setDnsTestError] = useState("");
   const [dnsTestResult, setDnsTestResult] = useState(null);
@@ -225,9 +294,12 @@ export default function CustomerSaaSDashboard({
     allowed: false,
     read_only: true,
     status: "checking",
-    message: "Checking local capture access.",
+    message: "Checking SOC access.",
   });
   const [captureLoadingKey, setCaptureLoadingKey] = useState("");
+  // Bumped after linking so the overview loads local detections right away
+  // instead of waiting for the next 30-second refresh.
+  const [captureRefresh, setCaptureRefresh] = useState(0);
   const [domainVerificationLoading, setDomainVerificationLoading] = useState(false);
   const [dnsTestEvents, setDnsTestEvents] = useState([]);
   const [dnsTestEventsLoading, setDnsTestEventsLoading] = useState(false);
@@ -246,7 +318,7 @@ export default function CustomerSaaSDashboard({
   const visibleActivity = isAdmin ? activity : [];
   const orgId = profile?.orgId;
   const userName =
-    profile?.fullName || user?.displayName || user?.email || "Demo user";
+    profile?.fullName || user?.displayName || user?.email || "Customer";
   const userInitial = userName.charAt(0).toUpperCase();
   const organizationName =
     settingsName ?? organization?.name ?? profile?.companyName ?? "";
@@ -258,7 +330,7 @@ export default function CustomerSaaSDashboard({
     : domainHasUnsavedChanges
       ? "Pending verification"
     : domainStatus === "verified_demo"
-      ? "Verified (simulated)"
+      ? "Confirmed"
       : domainStatus === "verified"
         ? "Verified"
         : "Pending verification";
@@ -408,7 +480,7 @@ export default function CustomerSaaSDashboard({
         if (!state) {
           setDnsData({ ...sampleData, source: "sample", history: [] });
           setDnsError(
-            access.message || "Link an active demo key to view this workspace's local detection results.",
+            access.message || "Subscribe to a plan to see live SOC detections. Sample data is shown for now.",
           );
           return;
         }
@@ -416,7 +488,7 @@ export default function CustomerSaaSDashboard({
         const queryCount = Number(totals.queries);
         if (!Number.isFinite(queryCount) || queryCount <= 0) {
           setDnsData({ ...sampleData, source: "sample", history: [] });
-          setDnsError("No local detection results exist yet. Sample data is shown for this workspace.");
+          setDnsError("The SOC has no detection results yet. Sample data is shown until it does.");
           return;
         }
         setDnsData({
@@ -439,7 +511,7 @@ export default function CustomerSaaSDashboard({
           status: "unavailable",
         }));
         setDnsError(
-          "The local dashboard or capture authorization is unavailable. Sample data is shown until it is ready.",
+          "The SOC is not reachable right now. Sample data is shown until it is back.",
         );
       }
     }
@@ -451,16 +523,18 @@ export default function CustomerSaaSDashboard({
       controller.abort();
       window.clearInterval(timer);
     };
-  }, [orgId]);
+  }, [orgId, captureRefresh]);
 
   useEffect(() => {
     if (!orgId || activePage !== "dns-test") return undefined;
     const controller = new AbortController();
     let active = true;
 
-    async function loadDnsTestEvents() {
-      setDnsTestEventsLoading(true);
-      setDnsTestError("");
+    async function loadDnsTestEvents(background = false) {
+      if (!background) {
+        setDnsTestEventsLoading(true);
+        setDnsTestError("");
+      }
       try {
         const query = new URLSearchParams({ org_id: orgId, limit: "20" });
         const data = await requestDnsTest(`/api/dns-test/events?${query}`, {
@@ -472,7 +546,7 @@ export default function CustomerSaaSDashboard({
           );
         }
       } catch (error) {
-        if (error.name === "AbortError" || !active) return;
+        if (error.name === "AbortError" || !active || background) return;
         setDnsTestError(error.message);
       } finally {
         if (active) setDnsTestEventsLoading(false);
@@ -480,9 +554,12 @@ export default function CustomerSaaSDashboard({
     }
 
     loadDnsTestEvents();
+    // Near real time: new test events (and their SOC results) appear within 5 s.
+    const timer = window.setInterval(() => loadDnsTestEvents(true), 5_000);
     return () => {
       active = false;
       controller.abort();
+      window.clearInterval(timer);
     };
   }, [activePage, orgId]);
 
@@ -490,21 +567,28 @@ export default function CustomerSaaSDashboard({
     const activeStatuses = new Set(["Active", "Trialing", "Past due"]);
     return [...subscriptions]
       .filter((item) =>
-        activeStatuses.has(item.status) ||
-        item.status === "Cancelled" &&
-          item.cancelAtPeriodEnd === true,
+        timestampValue(item.expiryDate) > clock &&
+        (activeStatuses.has(item.status) ||
+          item.status === "Cancelled" &&
+            item.cancelAtPeriodEnd === true),
       )
       .sort(
         (a, b) =>
           timestampValue(b.createdAt) - timestampValue(a.createdAt),
       )[0] || null;
-  }, [subscriptions]);
-  const activeDemoKey =
-    visibleKeys.find(
-      (key) =>
-        key.status === "active" &&
-        key.subscriptionId === currentSubscription?.id,
-    ) || visibleKeys.find((key) => key.status === "active");
+  }, [subscriptions, clock]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClock(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  // Only the token of the subscription that is still running counts.
+  const activeDemoKey = visibleKeys.find(
+    (key) =>
+      key.status === "active" &&
+      key.subscriptionId === currentSubscription?.id,
+  );
+  const trialUsed = subscriptions.length > 0;
 
   const chartPoints = useMemo(
     () => makeChartPoints(dnsData.history, chartRange),
@@ -553,27 +637,59 @@ export default function CustomerSaaSDashboard({
     setDnsTestError("");
     setDnsTestResult(null);
     setDnsTestLoading(true);
+    const domain = (dnsTestDomain || organizationDomain).trim();
+    const fieldSpecs = recordTypes?.[dnsTestType] || [];
+    const simulate = isSimulation(fieldSpecs, dnsRecord);
     try {
+      if (simulate) {
+        const data = await requestDnsTest("/api/dns-zone/simulate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-SOC-Request": "1" },
+          body: JSON.stringify({
+            org_id: orgId,
+            domain,
+            record_type: dnsTestType,
+            fields: Object.fromEntries(fieldSpecs.map((field) => [field.param, fieldValue(field, dnsRecord)])),
+          }),
+        });
+        if (data.lookup && data.event) showZoneLookup(data);
+        setZoneRefresh((count) => count + 1);
+        setDnsRecord({});
+        const received = data.soc?.received ? ` The SOC received the query in ${data.soc.ms} ms.` : "";
+        setNotice((data.hosted
+          ? `${data.zone?.name} is now simulated on Technitium, and ${dnsTestType} ${data.added.name} was added and tested.`
+          : `${dnsTestType} ${data.added.name} was added to Technitium and tested.`) + received);
+        return;
+      }
       const data = await requestDnsTest("/api/dns-test/run", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-SOC-Request": "1" },
-        body: JSON.stringify({
-          org_id: orgId,
-          domain: dnsTestDomain || organizationDomain,
-          record_type: dnsTestType,
-        }),
+        body: JSON.stringify({ org_id: orgId, domain, record_type: dnsTestType === "ANAME" ? "A" : dnsTestType }),
       });
       setDnsTestResult(data);
       setDnsTestEvents((events) => [
         data.event,
         ...events.filter((item) => item.id !== data.event.id),
       ].slice(0, 20));
-      setNotice("DNS check completed and saved as a synthetic local dashboard event.");
+      setNotice("DNS lookup sent through Technitium and saved.");
     } catch (error) {
       setDnsTestError(error.message);
     } finally {
       setDnsTestLoading(false);
     }
+  }
+
+  function showZoneLookup(data) {
+    setDnsTestResult({
+      lookup: data.lookup,
+      event: data.event,
+      disclaimer: "The new record was looked up through the SOC's Technitium DNS server, so the query is "
+        + "logged there and analyzed by the SOC like any other DNS query.",
+    });
+    setDnsTestEvents((events) => [
+      data.event,
+      ...events.filter((item) => item.id !== data.event.id),
+    ].slice(0, 20));
   }
 
   async function handleCaptureRegister(key) {
@@ -586,7 +702,8 @@ export default function CustomerSaaSDashboard({
         body: JSON.stringify({ org_id: orgId, key: key.key }),
       });
       setCaptureAccess(result.access);
-      setNotice("This computer's existing local DNS capture is linked to your demo workspace.");
+      setCaptureRefresh((count) => count + 1);
+      setNotice("Your workspace is now connected to the SOC. Live detection results are shown below.");
     } catch (error) {
       setActionError(error.message);
     } finally {
@@ -595,7 +712,7 @@ export default function CustomerSaaSDashboard({
   }
 
   async function handleCaptureUnlink() {
-    if (!window.confirm("Unlink this computer's capture from this workspace? Existing results will stay on this computer.")) {
+    if (!window.confirm("Unlink the SOC from this workspace? Detection results stay in the SOC.")) {
       return;
     }
     setActionError("");
@@ -623,7 +740,7 @@ export default function CustomerSaaSDashboard({
     try {
       const result = await simulateDemoDomainVerification();
       setDomainStatus(result.domainStatus || "verified_demo");
-      setNotice("Demo domain verification marked complete. No DNS TXT lookup was performed.");
+      setNotice("Domain confirmed.");
     } catch (error) {
       setActionError(getDemoErrorMessage(error));
     } finally {
@@ -639,7 +756,7 @@ export default function CustomerSaaSDashboard({
         action: "cancel",
         subscriptionId: currentSubscription.id,
       });
-      setNotice("Demo subscription cancelled.");
+      setNotice("Subscription cancelled. Access continues until the end of the billing period.");
     } catch (error) {
       setActionError(getDemoErrorMessage(error));
     } finally {
@@ -653,7 +770,7 @@ export default function CustomerSaaSDashboard({
     setActionLoading(true);
     try {
       await revokeDemoActivationKey({ keyId: key.id });
-      setNotice("Demo activation key revoked.");
+      setNotice("Access token revoked. It can no longer be used to sign in to the SOC.");
     } catch (error) {
       setActionError(getDemoErrorMessage(error));
     } finally {
@@ -667,7 +784,7 @@ export default function CustomerSaaSDashboard({
     setActionLoading(true);
     try {
       await resetDemoData({ confirmation: "RESET DEMO DATA" });
-      setNotice("Demo subscription, billing, key, and DNS demo records were reset.");
+      setNotice("Subscriptions, billing records, and access tokens were reset.");
     } catch (error) {
       setActionError(getDemoErrorMessage(error));
     } finally {
@@ -678,7 +795,7 @@ export default function CustomerSaaSDashboard({
 
   function startPlanCheckout(plan, action = "checkout") {
     if (!isAdmin) {
-      setActionError("Only an Owner or Admin can manage the demo subscription.");
+      setActionError("Only an Owner or Admin can manage the subscription.");
       return;
     }
     setCheckoutPlan(plan);
@@ -690,7 +807,7 @@ export default function CustomerSaaSDashboard({
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${invoice.invoiceNumber || "dnsguard-demo-invoice"}.pdf`;
+    link.download = `${invoice.invoiceNumber || "dnsguard-invoice"}.pdf`;
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -700,7 +817,7 @@ export default function CustomerSaaSDashboard({
   async function copyKey(key) {
     try {
       await navigator.clipboard.writeText(key);
-      setNotice("Demo key copied.");
+      setNotice("Access token copied.");
     } catch (error) {
       console.error("Clipboard copy failed:", error);
       setActionError("Could not copy the key. Select and copy it manually.");
@@ -721,7 +838,7 @@ export default function CustomerSaaSDashboard({
         onDone={() => {
           setCheckoutPlan(null);
           setActivePage("overview");
-          setNotice("Checkout result saved to this demo workspace.");
+          setNotice("Your order was saved to this workspace.");
         }}
         onContinue={(checkout) =>
           runDemoCheckout({
@@ -747,7 +864,7 @@ export default function CustomerSaaSDashboard({
     return (
       <main className="saas-loading saas-load-error" data-theme={theme}>
         <h1>Workspace unavailable</h1>
-        <p>{dataError || "Sign out and sign in to initialize your demo organization."}</p>
+        <p>{dataError || "Sign out and sign in again to load your workspace."}</p>
         <button type="button" className="saas-button primary" onClick={onLogout}>
           Sign out
         </button>
@@ -773,7 +890,7 @@ export default function CustomerSaaSDashboard({
             {(organization?.name || "D").charAt(0).toUpperCase()}
           </span>
           <span className="saas-org-details">
-            <strong>{organization?.name || "Demo organization"}</strong>
+            <strong>{organization?.name || "Your organization"}</strong>
             <small>Customer workspace</small>
           </span>
           <span className="saas-chevron">⌄</span>
@@ -799,8 +916,8 @@ export default function CustomerSaaSDashboard({
 
         <div className="saas-sidebar-bottom">
           <div className="saas-support-card">
-            <strong>Prototype workspace</strong>
-            <span>Settings, payments, and keys are demo-only.</span>
+            <strong>SOC console</strong>
+            <span>Sign in with your username, password, and access token.</span>
           </div>
           <button type="button" className="saas-sidebar-user" onClick={() => setShowUserMenu(!showUserMenu)}>
             <span className="saas-avatar">{userInitial}</span>
@@ -817,11 +934,6 @@ export default function CustomerSaaSDashboard({
       </aside>
 
       <main className="saas-main">
-        <div className="saas-demo-banner" role="note">
-          <span>DEMO ONLY</span>
-          <strong>No payment or billing entitlement is connected.</strong>
-          <span>Mock payments never contact external services.</span>
-        </div>
 
         <header className="saas-topbar">
           <div>
@@ -829,7 +941,7 @@ export default function CustomerSaaSDashboard({
             <h1>{selectedTitle}</h1>
           </div>
           <div className="saas-top-actions">
-            <span className="saas-org-name">{organization?.name || "Demo organization"}</span>
+            <span className="saas-org-name">{organization?.name || "Your organization"}</span>
             <button
               type="button"
               className="saas-theme-toggle"
@@ -892,7 +1004,7 @@ export default function CustomerSaaSDashboard({
                 <div>
                   <span className="saas-eyebrow">OVERVIEW</span>
                   <h2>Welcome, {userName.split(" ")[0]}</h2>
-                  <p>Here’s the latest view of DNS activity and your demo workspace.</p>
+                  <p>Here’s the latest view of DNS activity for your workspace.</p>
                 </div>
                 <span className="saas-welcome-icon">D</span>
               </div>
@@ -903,21 +1015,21 @@ export default function CustomerSaaSDashboard({
                 <MetricCard
                   label="SUBSCRIPTION"
                   value={currentSubscription?.planName || "Not active"}
-                  detail={currentSubscription?.status || "Choose a plan to start a demo"}
+                  detail={currentSubscription?.status || "Choose a plan to get started"}
                   tone={currentSubscription ? "green" : ""}
                   icon="◇"
                 />
                 <MetricCard
                   label="DNS QUERIES ANALYZED"
                   value={Number(dnsData.queries).toLocaleString()}
-                  detail={dnsData.source === "local" ? "From linked local capture" : dnsData.source === "demo" ? "Synthetic SOC demo mode" : "Sample data"}
+                  detail={dnsData.source === "local" ? "Live from the SOC" : dnsData.source === "demo" ? "SOC sample mode" : "Sample data"}
                   tone="blue"
                   icon="⌁"
                 />
                 <MetricCard
                   label="ACTIVATION KEY"
                   value={activeDemoKey?.key || "Not issued"}
-                  detail="Demo key only; no installations registered"
+                  detail="Your third sign-in factor for the SOC console"
                   tone="purple"
                   icon="⌑"
                 />
@@ -935,9 +1047,8 @@ export default function CustomerSaaSDashboard({
                   <span className="saas-eyebrow">CUSTOMER DOMAIN</span>
                   <h3>{organizationDomain || "Add your domain"}</h3>
                   <p>
-                    Domain verification is explicitly simulated. Link an active
-                    demo key to share this computer&apos;s existing local capture
-                    with this workspace.
+                    Add your organization&apos;s primary domain so you can run
+                    checks against it in Input Domain.
                   </p>
                 </div>
                 <div className="saas-domain-actions">
@@ -965,7 +1076,7 @@ export default function CustomerSaaSDashboard({
                 <div className="saas-panel-header">
                   <div>
                     <h3>DNS query activity</h3>
-                    <p>{dnsData.source === "local" ? "Local detection results" : "Sample data"} · query count snapshots</p>
+                    <p>{dnsData.source === "local" ? "Live SOC detection results" : "Sample data"} · query count snapshots</p>
                   </div>
                   <div className="saas-range-switch">
                     {["7d", "30d"].map((range) => (
@@ -982,7 +1093,7 @@ export default function CustomerSaaSDashboard({
                 </div>
                 <ActivityChart points={chartPoints} />
                 <div className="saas-chart-footer">
-                  <span>{chartPoints.sample ? "Chart uses sample history" : "Chart uses local history"}</span>
+                  <span>{chartPoints.sample ? "Chart uses sample history" : "Chart uses SOC history"}</span>
                   <strong>{Number(dnsData.queries).toLocaleString()} total analyzed</strong>
                 </div>
               </div>
@@ -991,13 +1102,13 @@ export default function CustomerSaaSDashboard({
                 <div className="saas-panel">
                   <div className="saas-panel-header">
                     <div><h3>Threat breakdown</h3><p>Detections grouped by severity</p></div>
-                    <span className="saas-data-tag">{dnsData.source === "local" ? "LOCAL" : "SAMPLE"}</span>
+                    <span className="saas-data-tag">{dnsData.source === "local" ? "LIVE" : "SAMPLE"}</span>
                   </div>
                   <ThreatBreakdown values={dnsData.bySeverity} />
                 </div>
                 <div className="saas-panel">
                   <div className="saas-panel-header">
-                    <div><h3>Recent activity</h3><p>Latest local detection events</p></div>
+                    <div><h3>Recent activity</h3><p>Latest SOC detection events</p></div>
                     <button className="saas-text-button" type="button" onClick={() => setActivePage("billing")}>View billing →</button>
                   </div>
                   <ActivityList items={dnsData.feed} />
@@ -1010,9 +1121,9 @@ export default function CustomerSaaSDashboard({
             <section className="saas-page">
               <div className="saas-page-intro">
                 <div>
-                  <span className="saas-eyebrow">LOCAL INTEGRATION TOOL</span>
-                  <h2>DNS Test Lab</h2>
-                  <p>Run a single A or AAAA lookup and verify the customer-site-to-dashboard flow.</p>
+                  <span className="saas-eyebrow">TECHNITIUM DNS</span>
+                  <h2>Input Domain</h2>
+                  <p>Simulate your own domain and its DNS records on the SOC&apos;s Technitium server, or look up any domain.</p>
                 </div>
                 <a
                   className="saas-button secondary saas-dns-test-link"
@@ -1025,20 +1136,21 @@ export default function CustomerSaaSDashboard({
               </div>
 
               <div className="saas-panel saas-dns-test-notice" role="note">
-                <strong>Local demo only</strong>
+                <strong>How Input Domain works</strong>
                 <p>
-                  The lookup uses this computer&apos;s configured DNS resolver. Each run also creates a
-                  clearly labeled synthetic event in the local SOC dashboard; it is separate from live
-                  detections and is not scored by ML. The DNS Test Lab is disabled until an active demo
-                  key links this capture to your workspace. If this computer uses Technitium as its resolver,
-                  the real lookup may also appear in its resolver logs.
+                  Enter a domain, a record type and a value, then click <strong>Simulate</strong>. The first
+                  time, your domain (for example <code>mycompany.com</code>) is created on the SOC&apos;s
+                  Technitium DNS server, set up the same way as <code>cadt.edu.kh</code>. The record is added
+                  and looked up straight away; Technitium sends the query to the SOC, which monitors it like
+                  any other DNS traffic. Leave the value empty to only look up a domain. An active
+                  subscription is required.
                 </p>
               </div>
 
               <div className={`saas-panel saas-capture-status ${captureAccess.allowed ? "allowed" : "blocked"}`}>
                 <div>
-                  <span className="saas-eyebrow">LOCAL CAPTURE ACCESS</span>
-                  <h3>{captureAccess.allowed ? "Monitoring enabled" : captureAccess.status === "suspended" ? "Monitoring suspended" : captureAccess.linked ? "Capture linked · read-only" : "Capture not linked"}</h3>
+                  <span className="saas-eyebrow">SOC ACCESS</span>
+                  <h3>{captureAccess.allowed ? "Monitoring enabled" : captureAccess.status === "suspended" ? "Monitoring suspended" : captureAccess.linked ? "Read-only" : "Capture not linked"}</h3>
                   <p>{captureAccess.message}</p>
                 </div>
                 {!captureAccess.allowed && isAdmin && (
@@ -1049,8 +1161,8 @@ export default function CustomerSaaSDashboard({
               </div>
 
               <div className="saas-panel saas-dns-test-layout">
-                <form className="saas-dns-test-form" onSubmit={handleDnsTestRun}>
-                  <label>
+                <form className="saas-dns-test-form saas-dns-input-form" onSubmit={handleDnsTestRun}>
+                  <label className="saas-dns-domain">
                     Domain
                     <input
                       value={dnsTestDomain}
@@ -1059,7 +1171,7 @@ export default function CustomerSaaSDashboard({
                         setDnsTestResult(null);
                       }}
                       maxLength={253}
-                      placeholder={organizationDomain || "example.com"}
+                      placeholder={organizationDomain ? `www.${organizationDomain}` : "www.mycompany.com"}
                       autoCapitalize="none"
                       spellCheck={false}
                       required={!organizationDomain}
@@ -1071,19 +1183,50 @@ export default function CustomerSaaSDashboard({
                       value={dnsTestType}
                       onChange={(event) => {
                         setDnsTestType(event.target.value);
+                        setDnsRecord({});
                         setDnsTestResult(null);
                       }}
                     >
-                      <option value="A">A — IPv4 address</option>
-                      <option value="AAAA">AAAA — IPv6 address</option>
+                      {[...Object.keys(recordTypes || { A: [], AAAA: [], CNAME: [], MX: [], NS: [], TXT: [], SRV: [], CAA: [] }), "SOA"].map((type) => (
+                        <option key={type} value={type}>{type}{RECORD_TYPE_HINTS[type] ? ` — ${RECORD_TYPE_HINTS[type]}` : ""}</option>
+                      ))}
                     </select>
                   </label>
+                  {(recordTypes?.[dnsTestType] || []).map((field) => (
+                    <label key={field.param} className={field.kind === "int" || field.kind === "choice" ? "" : "saas-dns-value"}>
+                      {field.label}
+                      {field.kind === "choice" ? (
+                        <select
+                          value={fieldValue(field, dnsRecord)}
+                          onChange={(event) => setDnsRecord((r) => ({ ...r, [field.param]: event.target.value }))}
+                        >
+                          {field.choices.map((choice) => <option key={choice} value={choice}>{choice || "(empty)"}</option>)}
+                        </select>
+                      ) : (
+                        <input
+                          type={field.kind === "int" ? "number" : "text"}
+                          min={field.min}
+                          max={field.max}
+                          value={fieldValue(field, dnsRecord)}
+                          onChange={(event) => setDnsRecord((r) => ({ ...r, [field.param]: event.target.value }))}
+                          placeholder={FIELD_PLACEHOLDERS[field.param] || ""}
+                          maxLength={2000}
+                          autoCapitalize="none"
+                          spellCheck={false}
+                        />
+                      )}
+                    </label>
+                  ))}
                   <button
                     className="saas-button primary"
                     type="submit"
                     disabled={!captureAccess.allowed || dnsTestLoading || (!dnsTestDomain.trim() && !organizationDomain)}
                   >
-                    {dnsTestLoading ? "Checking DNS..." : captureAccess.allowed ? "Run DNS test" : "Capture link required"}
+                    {dnsTestLoading
+                      ? "Working..."
+                      : !captureAccess.allowed
+                        ? "Subscription required"
+                        : isSimulation(recordTypes?.[dnsTestType] || [], dnsRecord) ? "Simulate" : "Look up"}
                   </button>
                 </form>
 
@@ -1108,6 +1251,7 @@ export default function CustomerSaaSDashboard({
                       <p>{dnsTestResult.lookup.message}</p>
                     )}
                     <div className="saas-dns-test-result-foot">
+                      <span>Resolver: {dnsTestResult.lookup.resolver || "SOC resolver"}</span>
                       <span>Resolver time: {dnsTestResult.lookup.latency_ms} ms</span>
                       <span>Test event: {dnsTestResult.event.id}</span>
                     </div>
@@ -1116,18 +1260,28 @@ export default function CustomerSaaSDashboard({
                 )}
               </div>
 
+              <DnsZoneManager
+                orgId={orgId}
+                isAdmin={isAdmin}
+                allowed={captureAccess.allowed}
+                request={requestDnsTest}
+                refreshKey={zoneRefresh}
+                onNotice={setNotice}
+                onRecordTypes={setRecordTypes}
+              />
+
               <div className="saas-panel">
                 <div className="saas-panel-header">
                   <div>
                     <h3>Recent DNS test events</h3>
-                    <p>Stored locally and shown separately from real pipeline detections.</p>
+                    <p>Queries this workspace sent through Technitium.</p>
                   </div>
-                  <span className="saas-data-tag">SYNTHETIC</span>
+                  <span className="saas-data-tag">TECHNITIUM</span>
                 </div>
                 {dnsTestEventsLoading ? (
-                  <p className="saas-dns-test-empty">Loading local test events...</p>
+                  <p className="saas-dns-test-empty">Loading test events...</p>
                 ) : visibleDnsTestEvents.length === 0 ? (
-                  <p className="saas-dns-test-empty">No DNS Test Lab events yet. Run a DNS test to create one.</p>
+                  <p className="saas-dns-test-empty">No Input Domain events yet. Enter a domain and run a DNS test to create one.</p>
                 ) : (
                   <div className="saas-dns-test-table-wrap">
                     <table className="saas-dns-test-table">
@@ -1154,7 +1308,7 @@ export default function CustomerSaaSDashboard({
           {activePage === "subscription" && (
             <section className="saas-page">
               <div className="saas-page-intro">
-                <div><span className="saas-eyebrow">PLANS & ACCESS</span><h2>Subscription</h2><p>Compare demo plans and manage your simulated access.</p></div>
+                <div><span className="saas-eyebrow">PLANS & ACCESS</span><h2>Subscription</h2><p>Compare plans and manage your subscription.</p></div>
                 <div className="saas-range-switch">
                   <button type="button" className={billingInterval === "monthly" ? "active" : ""} onClick={() => setBillingInterval("monthly")}>Monthly</button>
                   <button type="button" className={billingInterval === "yearly" ? "active" : ""} onClick={() => setBillingInterval("yearly")}>Yearly</button>
@@ -1165,14 +1319,14 @@ export default function CustomerSaaSDashboard({
                 <div>
                   <span className="saas-eyebrow">CURRENT STATUS</span>
                   <h3>{currentSubscription?.planName || "No active subscription"}</h3>
-                  <p>{currentSubscription ? `${currentSubscription.status} · ${currentSubscription.interval} · ${currentSubscription.status === "Trialing" ? "trial ends" : currentSubscription.status === "Cancelled" ? "access through" : "renews"} ${formatDate(currentSubscription.expiryDate)}` : "Choose a plan and run a mock success to activate demo access."}</p>
+                  <p>{currentSubscription ? `${currentSubscription.status} · ${currentSubscription.interval} · ${currentSubscription.status === "Trialing" ? "trial ends" : currentSubscription.status === "Cancelled" ? "access through" : "renews"} ${formatDate(currentSubscription.expiryDate)}` : "Choose a plan to activate your SOC access."}</p>
                 </div>
                 <span className={`saas-status ${currentSubscription?.status?.toLowerCase().replace(" ", "-") || "not-active"}`}>
                   {currentSubscription?.status || "Not active"}
                 </span>
                 {currentSubscription && isAdmin && (
                   <div className="saas-inline-actions">
-                    <button type="button" className="saas-button secondary" onClick={() => setDialog({ type: "renew", subscription: currentSubscription })}>Renew</button>
+                    {currentSubscription.planId !== "free-demo" && <button type="button" className="saas-button secondary" onClick={() => setDialog({ type: "renew", subscription: currentSubscription })}>Renew</button>}
                     {["Active", "Trialing", "Past due"].includes(currentSubscription.status) && (
                       <button type="button" className="saas-button danger-outline" onClick={() => setDialog({ type: "cancel", subscription: currentSubscription })}>Cancel</button>
                     )}
@@ -1191,10 +1345,10 @@ export default function CustomerSaaSDashboard({
                     <button
                       type="button"
                       className={`saas-button ${plan.id === "pro" ? "primary" : "secondary"}`}
-                      disabled={!isAdmin || currentSubscription?.planId === plan.id}
+                      disabled={!isAdmin || currentSubscription?.planId === plan.id || (plan.id === "free-demo" && trialUsed)}
                       onClick={() => setDialog({ type: "plan", plan })}
                     >
-                      {currentSubscription?.planId === plan.id ? "Current plan" : currentSubscription ? "Change plan" : "Choose plan"}
+                      {currentSubscription?.planId === plan.id ? "Current plan" : plan.id === "free-demo" && trialUsed ? "Trial already used" : currentSubscription ? "Change plan" : "Choose plan"}
                     </button>
                   </article>
                 ))}
@@ -1209,20 +1363,20 @@ export default function CustomerSaaSDashboard({
                       {[
                         ["DNS query overview", true, true, true],
                         ["Threat breakdown", false, true, true],
-                        ["Demo activation key", false, true, true],
+                        ["SOC access token", true, true, true],
                         ["Team roles", false, false, true],
                       ].map(([label, ...values]) => (
-                        <tr key={label}><td>{label}</td>{values.map((available, index) => <td key={index}>{available ? "Included in prototype" : "—"}</td>)}</tr>
+                        <tr key={label}><td>{label}</td>{values.map((available, index) => <td key={index}>{available ? "Included" : "—"}</td>)}</tr>
                       ))}
                     </tbody>
                   </table>
                 </div>
-                <p className="saas-footnote">These are illustrative plans. They do not grant paid billing or production access.</p>
+                <p className="saas-footnote">Prices are in US dollars. Plans can be changed or cancelled at any time.</p>
               </div>
 
               {subscriptions.length > 0 && (
                 <div className="saas-panel">
-                  <div className="saas-panel-header"><div><h3>Subscription history</h3><p>Demo-only status changes</p></div></div>
+                  <div className="saas-panel-header"><div><h3>Subscription history</h3><p>Status changes for this workspace</p></div></div>
                   <div className="saas-table-wrap">
                     <table className="saas-table">
                       <thead><tr><th>Plan</th><th>Status</th><th>Term</th><th>Start</th><th>Expiry</th></tr></thead>
@@ -1236,13 +1390,13 @@ export default function CustomerSaaSDashboard({
 
           {activePage === "billing" && (
             <section className="saas-page">
-              <div className="saas-page-intro"><div><span className="saas-eyebrow">DEMO FINANCIAL RECORDS</span><h2>Billing</h2><p>Search mock invoices. Downloads are watermarked and not valid for payment or tax use.</p></div></div>
+              <div className="saas-page-intro"><div><span className="saas-eyebrow">BILLING RECORDS</span><h2>Billing</h2><p>Search and download your invoices.</p></div></div>
               <div className="saas-filter-bar">
                 <label className="saas-search">Search invoices<input value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Invoice number or plan" /></label>
-                <label className="saas-select-label">Status<select value={invoiceStatus} onChange={(event) => setInvoiceStatus(event.target.value)}><option value="all">All statuses</option><option value="demo_paid">Demo paid</option></select></label>
+                <label className="saas-select-label">Status<select value={invoiceStatus} onChange={(event) => setInvoiceStatus(event.target.value)}><option value="all">All statuses</option><option value="demo_paid">Paid</option></select></label>
               </div>
               <div className="saas-panel">
-                {filteredInvoices.length === 0 ? <EmptyState title="No invoices yet" detail="Invoices appear here after a successful mock checkout." /> : (
+                {filteredInvoices.length === 0 ? <EmptyState title="No invoices yet" detail="Invoices appear here after you subscribe to a plan." /> : (
                   <div className="saas-table-wrap">
                     <table className="saas-table">
                       <thead><tr><th>Invoice</th><th>Date</th><th>Plan</th><th>Amount</th><th>Status</th><th></th></tr></thead>
@@ -1251,39 +1405,62 @@ export default function CustomerSaaSDashboard({
                         <td>{formatDate(invoice.createdAt)}</td>
                         <td>{invoice.planName}</td>
                         <td>{formatMoney(invoice.amountCents, invoice.currency)}</td>
-                        <td><span className="saas-status active">DEMO PAID</span></td>
+                        <td><span className="saas-status active">PAID</span></td>
                         <td><button className="saas-text-button" type="button" onClick={() => downloadInvoice(invoice)}>Download PDF</button></td>
                       </tr>)}</tbody>
                     </table>
                   </div>
                 )}
               </div>
-              <p className="saas-footnote">Every downloaded invoice contains the watermark “DEMO - NOT A REAL INVOICE”.</p>
+              <p className="saas-footnote">Billing runs in sandbox mode: invoices are issued, but no payment method is charged.</p>
             </section>
           )}
 
           {activePage === "activation" && (
             <section className="saas-page">
-              <div className="saas-page-intro"><div><span className="saas-eyebrow">DEMO ENTITLEMENTS</span><h2>Activation keys</h2><p>DEMO keys are not production licenses. An active key can link this computer&apos;s existing local DNS capture to this workspace; no installer is registered.</p></div></div>
+              <div className="saas-page-intro"><div><span className="saas-eyebrow">SOC ACCESS</span><h2>Activation keys</h2><p>Your access token is the third sign-in factor for the SOC console, together with your username and password. It also links this workspace to the SOC so live detections appear in your Overview. Keep it private and revoke it if it is exposed.</p></div></div>
               {!isAdmin ? <EmptyState title="Owner or Admin access required" detail="Your Viewer role cannot see or manage activation keys." /> : (
                 <>
+                  {activeDemoKey && (
+                    <div className="saas-panel saas-capture-status allowed">
+                      <div>
+                        <span className="saas-eyebrow">SOC CONSOLE</span>
+                        <h3>Sign in to the SOC</h3>
+                        <p>
+                          Use your username <strong>{profile?.username || userName}</strong>,
+                          your account password, and the access token below.
+                        </p>
+                      </div>
+                      <a
+                        className="saas-button primary"
+                        href={`${LOCAL_DASHBOARD_API}/login`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Open SOC console
+                      </a>
+                    </div>
+                  )}
                   <div className={`saas-panel saas-capture-status ${captureAccess.allowed ? "allowed" : "blocked"}`}>
                     <div>
-                      <span className="saas-eyebrow">THIS COMPUTER&apos;S LOCAL CAPTURE</span>
-                      <h3>{captureAccess.allowed ? "Linked to this workspace" : captureAccess.status === "suspended" ? "Suspended by administrator" : captureAccess.linked ? "Linked · read-only" : "Not linked"}</h3>
-                      <p>{captureAccess.message}</p>
-                      {!captureAccess.linked && (
-                        <p>Add a primary domain and complete simulated verification in Settings before linking.</p>
+                      <span className="saas-eyebrow">LIVE DETECTIONS IN THIS WORKSPACE</span>
+                      <h3>{captureAccess.allowed && captureAccess.automatic ? "Connected to the SOC" : captureAccess.allowed ? "Linked to this workspace" : captureAccess.status === "suspended" ? "Suspended by administrator" : captureAccess.linked ? "Linked · read-only" : "Not linked"}</h3>
+                      <p>{captureAccess.automatic && captureAccess.allowed ? "Your subscription is active. The Overview shows the same detections as the SOC console." : captureAccess.message}</p>
+                      {!captureAccess.linked && !activeDemoKey && (
+                        <p>Subscribe to a plan to see live detections here.</p>
+                      )}
+                      {!captureAccess.linked && activeDemoKey && (
+                        <p>Add and confirm a primary domain in Settings before linking.</p>
                       )}
                     </div>
-                    {activeDemoKey && captureAccess.status !== "suspended" && organizationDomain && domainStatus === "verified_demo" && !domainHasUnsavedChanges && (
+                    {!captureAccess.automatic && activeDemoKey && captureAccess.status !== "suspended" && organizationDomain && domainStatus === "verified_demo" && !domainHasUnsavedChanges && (
                       <button
                         type="button"
                         className={`saas-button ${captureAccess.allowed ? "secondary" : "primary"}`}
                         disabled={Boolean(captureLoadingKey)}
                         onClick={() => handleCaptureRegister(activeDemoKey)}
                       >
-                        {captureLoadingKey ? "Linking capture..." : captureAccess.allowed ? "Refresh capture link" : "Link local DNS capture"}
+                        {captureLoadingKey ? "Linking..." : captureAccess.allowed ? "Refresh SOC link" : "Link SOC to this workspace"}
                       </button>
                     )}
                     {!captureAccess.linked && activeDemoKey && (!organizationDomain || domainStatus !== "verified_demo" || domainHasUnsavedChanges) && (
@@ -1295,19 +1472,19 @@ export default function CustomerSaaSDashboard({
                         Set up domain first
                       </button>
                     )}
-                    {captureAccess.linked && (
+                    {captureAccess.linked && !captureAccess.automatic && (
                       <button
                         type="button"
                         className="saas-button secondary"
                         disabled={!isAdmin || actionLoading}
                         onClick={handleCaptureUnlink}
                       >
-                        Unlink capture
+                        Unlink SOC
                       </button>
                     )}
                   </div>
                   {visibleKeys.length === 0 ? (
-                    <EmptyState title="No activation keys issued" detail="A successful mock checkout issues a DEMO-prefixed key." />
+                    <EmptyState title="No activation keys issued" detail="Your access token is issued when you subscribe to a plan." />
                   ) : <div className="saas-panel">
                     <div className="saas-table-wrap">
                       <table className="saas-table">
@@ -1316,7 +1493,7 @@ export default function CustomerSaaSDashboard({
                           <td className="saas-key-value">{key.key}</td>
                           <td><span className={`saas-status ${key.status === "active" ? "active" : "cancelled"}`}>{key.status}</span></td>
                           <td>{formatDate(key.createdAt)}</td>
-                          <td>Not a production key</td>
+                          <td>SOC console sign-in</td>
                           <td className="saas-row-actions">
                             <button type="button" className="saas-text-button" onClick={() => copyKey(key.key)}>Copy</button>
                             {key.status === "active" && <button type="button" className="saas-text-button danger" onClick={() => setDialog({ type: "revoke", key })}>Revoke</button>}
@@ -1335,7 +1512,7 @@ export default function CustomerSaaSDashboard({
               <div className="saas-page-intro"><div><span className="saas-eyebrow">SOFTWARE</span><h2>Downloads</h2><p>Only published and verified releases appear here.</p></div></div>
               <article className="saas-download-card">
                 <span className="saas-download-icon">↓</span>
-                <div><span className="saas-eyebrow">WINDOWS</span><h3>DNSGuard customer installer</h3><p>No customer installer has been published for this demo. The local dashboard runs from the project environment.</p></div>
+                <div><span className="saas-eyebrow">WINDOWS</span><h3>DNSGuard customer installer</h3><p>The customer installer has not been published yet. Use the SOC console in your browser.</p></div>
                 <button className="saas-button secondary" type="button" disabled>Coming soon</button>
               </article>
             </section>
@@ -1343,7 +1520,7 @@ export default function CustomerSaaSDashboard({
 
           {activePage === "settings" && (
             <section className="saas-page">
-              <div className="saas-page-intro"><div><span className="saas-eyebrow">WORKSPACE PREFERENCES</span><h2>Settings</h2><p>Manage your demo profile and organization.</p></div></div>
+              <div className="saas-page-intro"><div><span className="saas-eyebrow">WORKSPACE PREFERENCES</span><h2>Settings</h2><p>Manage your profile and organization.</p></div></div>
               <div className="saas-settings-grid">
                 <form className="saas-panel saas-settings-form" onSubmit={handleSettingsSave}>
                   <h3>Organization</h3>
@@ -1362,14 +1539,12 @@ export default function CustomerSaaSDashboard({
                     />
                   </label>
                   <small className="saas-domain-help">
-                    Enter a domain only, without https://. The demo can mark
-                    verification simulated; it does not query public DNS.
+                    Enter a domain only, without https://. Save it, then
+                    confirm it as your organization&apos;s primary domain.
                   </small>
                   {organizationDomain && (
                     <div className="saas-domain-verification">
                       <p>Status: <strong>{organizationDomainStatus}</strong></p>
-                      <code>TXT _dnsguard-verification.{organizationDomain} = dnsguard-demo={orgId}</code>
-                      <small>This is an example challenge only. No TXT record is checked by this demo.</small>
                       {domainStatus !== "verified_demo" && (
                         <button
                           className="saas-button secondary"
@@ -1377,7 +1552,7 @@ export default function CustomerSaaSDashboard({
                           onClick={handleDomainVerification}
                           disabled={!isAdmin || domainVerificationLoading || domainHasUnsavedChanges}
                         >
-                          {domainVerificationLoading ? "Updating..." : "Simulate domain verification"}
+                          {domainVerificationLoading ? "Updating..." : "Confirm domain"}
                         </button>
                       )}
                     </div>
@@ -1388,26 +1563,26 @@ export default function CustomerSaaSDashboard({
                   {!isAdmin && <small>Only an Owner or Admin can update the organization.</small>}
                 </form>
                 <div className="saas-panel">
-                  <div className="saas-panel-header"><div><h3>Team members</h3><p>Demo accounts and organization roles</p></div><span>{members.length} members</span></div>
+                  <div className="saas-panel-header"><div><h3>Team members</h3><p>Accounts and organization roles</p></div><span>{members.length} members</span></div>
                   <div className="saas-team-list">
                     {members.map((member) => <div className="saas-team-row" key={member.id}>
                       <span className="saas-avatar">{(member.fullName || member.email || "?").charAt(0).toUpperCase()}</span>
                       <span><strong>{member.fullName || "Team member"}</strong><small>{member.email}</small></span>
                       <span className="saas-role-pill">{member.role}</span>
                     </div>)}
-                    {members.length === 0 && <EmptyState title="No team members" detail="Seeded demo roles appear here." />}
+                    {members.length === 0 && <EmptyState title="No team members" detail="Members of your organization appear here." />}
                   </div>
                 </div>
               </div>
               <div className="saas-panel saas-reset-panel">
-                <div><h3>Reset demo data</h3><p>Removes demo subscriptions, invoices, payment outcomes, activation keys, and DNS demo records. Accounts, team roles, plans, and the audit history remain.</p></div>
-                <button type="button" className="saas-button danger-outline" disabled={role !== "Owner"} onClick={() => setDialog({ type: "reset" })}>Reset demo data</button>
+                <div><h3>Reset workspace data</h3><p>Removes subscriptions, invoices, payment records, and access tokens for this workspace. Accounts, team roles, and the audit history remain.</p></div>
+                <button type="button" className="saas-button danger-outline" disabled={role !== "Owner"} onClick={() => setDialog({ type: "reset" })}>Reset workspace data</button>
               </div>
             </section>
           )}
 
           <footer className="saas-footer">
-            <span>DNSGuard customer workspace · local demo</span>
+            <span>DNSGuard customer workspace</span>
             <button type="button" className="saas-text-button" onClick={onLogout}>Sign out</button>
           </footer>
         </div>
@@ -1496,28 +1671,28 @@ function EmptyState({ title, detail }) {
 function ConfirmationDialog({ dialog, busy, onClose, onConfirm }) {
   const content = {
     cancel: {
-      title: "Cancel demo subscription?",
-      body: "The demo subscription status will change to Cancelled. This does not cancel a real service.",
+      title: "Cancel subscription?",
+      body: "Your subscription will be cancelled. SOC access continues until the end of the current billing period.",
       confirm: "Confirm cancellation",
     },
     revoke: {
-      title: "Revoke demo activation key?",
-      body: "The key will be marked revoked in this demo. No installed software is affected.",
+      title: "Revoke access token?",
+      body: "The token stops working for SOC sign-in and the SOC link immediately. This cannot be undone.",
       confirm: "Revoke key",
     },
     reset: {
-      title: "Reset demo data?",
-      body: "This clears subscriptions, invoices, payments, activation keys, and DNS demo records for this organization. This cannot be undone.",
-      confirm: "Reset demo data",
+      title: "Reset workspace data?",
+      body: "This clears subscriptions, invoices, payments, and access tokens for this organization. This cannot be undone.",
+      confirm: "Reset workspace data",
     },
     plan: {
-      title: `${dialog.plan?.name || "Selected"} demo plan`,
-      body: "Continue to the checkout steps to choose a billing term and mock payment result. No charge will be made.",
+      title: `${dialog.plan?.name || "Selected"} plan`,
+      body: "Continue to checkout to choose a billing term and payment method.",
       confirm: "Continue to checkout",
     },
     renew: {
-      title: "Renew demo subscription?",
-      body: "Continue to checkout to run a mock renewal. No real payment or billing entitlement is created.",
+      title: "Renew subscription?",
+      body: "Continue to checkout to renew your current plan.",
       confirm: "Continue to renewal",
     },
   }[dialog.type];
@@ -1526,7 +1701,7 @@ function ConfirmationDialog({ dialog, busy, onClose, onConfirm }) {
     <div className="saas-modal-backdrop" role="presentation">
       <section className="saas-modal" role="dialog" aria-modal="true" aria-labelledby="saas-modal-title">
         <button type="button" className="saas-modal-close" onClick={onClose} aria-label="Close dialog">×</button>
-        <span className="saas-eyebrow">DEMO CONFIRMATION</span>
+        <span className="saas-eyebrow">PLEASE CONFIRM</span>
         <h2 id="saas-modal-title">{content.title}</h2>
         <p>{content.body}</p>
         <div className="saas-modal-actions">

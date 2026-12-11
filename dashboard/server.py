@@ -21,6 +21,7 @@ Then open http://127.0.0.1:8000
 """
 
 import argparse
+import contextvars
 import copy
 import hashlib
 import http.client
@@ -54,6 +55,7 @@ if str(HERE) not in sys.path:
 import autotriage  # noqa: E402  (dashboard/autotriage.py, stdlib only)
 import evidence  # noqa: E402  (dashboard/evidence.py, stdlib only)
 import geoip  # noqa: E402  (dashboard/geoip.py, stdlib only: offline IP geolocation)
+import technitium_zones  # noqa: E402  (dashboard/technitium_zones.py, stdlib only)
 import exporters  # noqa: E402  (dashboard/exporters.py, stdlib only)
 import importlib.util as _ilu  # noqa: E402
 
@@ -78,6 +80,7 @@ TRAINING_PROXY_TIMEOUT = 3600   # seconds per socket operation; big dataset uplo
 WEEK3 = DATA / "week3_features_all.json"
 WEEK3_ML = DATA / "week3_features_with_ml.json"
 ALERTS = DATA / "week4_unified_alerts.json"
+CONFIRMED_IMPACTS = (ROOT / "data" / "confirmed_impacts.json")  # analyst/IR confirmations → Critical
 MONITOR = DATA / "monitoring_report.json"
 METADATA = MODELS / "training_metadata.json"
 
@@ -130,7 +133,7 @@ class State:
             "allowed": False,
             "read_only": True,
             "organization_id": None,
-            "message": "Register an active demo key to link the local capture.",
+            "message": "Link an active access token to connect this workspace to the SOC.",
         }
         self.started_at = time.time()
         self.last_run_at = None
@@ -201,6 +204,7 @@ STORE_FILES = {
     "enrich_cache": STORE_DIR / "enrichment_cache.json",
     "dns_test_events": STORE_DIR / "dns_test_events.json",
     "capture_binding": STORE_DIR / "capture_binding.json",
+    "dns_zones": STORE_DIR / "dns_zones.json",
 }
 SCHEMA_VERSIONS = {k: 1 for k in STORE_FILES}
 # MIGRATIONS[key][from_version] = fn(data) -> data at from_version + 1
@@ -263,10 +267,146 @@ def _iso_now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+# Record types the DNS Test Lab can ask for, with their DNS type numbers.
 DNS_TEST_RECORD_TYPES = {
-    "A": socket.AF_INET,
-    "AAAA": socket.AF_INET6,
+    "A": 1, "AAAA": 28, "CNAME": 5, "MX": 15, "NS": 2, "TXT": 16, "SOA": 6, "SRV": 33, "CAA": 257,
+    "PTR": 12, "DNAME": 39, "NAPTR": 35, "SSHFP": 44, "TLSA": 52, "SVCB": 64, "HTTPS": 65, "URI": 256,
 }
+DNS_TEST_TYPE_NAMES = {number: name for name, number in DNS_TEST_RECORD_TYPES.items()}
+DNS_TEST_RECORD_TYPE_ERROR = "Record type must be one of: " + ", ".join(DNS_TEST_RECORD_TYPES) + "."
+DNS_TEST_RCODES = {1: "FormErr", 2: "ServFail", 3: "NXDomain", 4: "NotImp", 5: "Refused"}
+DNS_TEST_TIMEOUT_S = 4
+
+
+def dns_test_resolver_address():
+    """(host, port) of the DNS server the Test Lab queries: the SOC's Technitium server."""
+    value = os.environ.get("SOC_DNS_TEST_RESOLVER", "").strip() or "127.0.0.1:5353"
+    host, _, port = value.rpartition(":")
+    if not host or not port.isdigit() or not 0 < int(port) < 65536:
+        raise ValueError("SOC_DNS_TEST_RESOLVER must look like 127.0.0.1:5353.")
+    return host.strip("[]"), int(port)
+
+
+def _dns_wire_name(message, offset):
+    """Read a (possibly compressed) domain name. Returns (name, offset after it)."""
+    labels, end, jumps = [], None, 0
+    while True:
+        length = message[offset]
+        if length & 0xC0 == 0xC0:
+            if end is None:
+                end = offset + 2
+            offset = ((length & 0x3F) << 8) | message[offset + 1]
+            jumps += 1
+            if jumps > 32:
+                raise ValueError("compression loop")
+            continue
+        if length & 0xC0:
+            raise ValueError("unsupported label type")
+        offset += 1
+        if length == 0:
+            break
+        labels.append(message[offset:offset + length].decode("ascii", "backslashreplace"))
+        offset += length
+    return ".".join(labels) or ".", (end if end is not None else offset)
+
+
+def _dns_wire_rdata(message, offset, length, type_number):
+    data = message[offset:offset + length]
+    if len(data) != length:
+        raise ValueError("truncated record")
+    if type_number == 1 and length == 4:
+        return str(ipaddress.IPv4Address(data))
+    if type_number == 28 and length == 16:
+        return str(ipaddress.IPv6Address(data))
+    if type_number in (2, 5, 12, 39):
+        return _dns_wire_name(message, offset)[0]
+    if type_number == 15:
+        return f"{int.from_bytes(data[:2], 'big')} {_dns_wire_name(message, offset + 2)[0]}"
+    if type_number == 16:
+        parts, position = [], 0
+        while position < length:
+            size = data[position]
+            parts.append(data[position + 1:position + 1 + size].decode("utf-8", "backslashreplace"))
+            position += 1 + size
+        return '"' + "".join(parts) + '"'
+    if type_number == 6:
+        primary, position = _dns_wire_name(message, offset)
+        mailbox, position = _dns_wire_name(message, position)
+        numbers = [int.from_bytes(message[position + i:position + i + 4], "big") for i in range(0, 20, 4)]
+        return f"{primary} {mailbox} " + " ".join(str(number) for number in numbers)
+    if type_number == 33:
+        priority, weight, port = (int.from_bytes(data[i:i + 2], "big") for i in (0, 2, 4))
+        return f"{priority} {weight} {port} {_dns_wire_name(message, offset + 6)[0]}"
+    if type_number == 44 and length >= 2:
+        return f"{data[0]} {data[1]} {data[2:].hex().upper()}"
+    if type_number == 52 and length >= 3:
+        return f"{data[0]} {data[1]} {data[2]} {data[3:].hex().upper()}"
+    if type_number == 256 and length >= 4:
+        priority, weight = (int.from_bytes(data[i:i + 2], "big") for i in (0, 2))
+        return f'{priority} {weight} "{data[4:].decode("utf-8", "backslashreplace")}"'
+    if type_number == 35:
+        order, preference = (int.from_bytes(data[i:i + 2], "big") for i in (0, 2))
+        position, texts = 4, []
+        for _ in range(3):
+            size = data[position]
+            texts.append(data[position + 1:position + 1 + size].decode("utf-8", "backslashreplace"))
+            position += 1 + size
+        replacement = _dns_wire_name(message, offset + position)[0]
+        return f'{order} {preference} "{texts[0]}" "{texts[1]}" "{texts[2]}" {replacement}'
+    if type_number == 257:
+        tag_length = data[1]
+        tag = data[2:2 + tag_length].decode("ascii", "backslashreplace")
+        return f'{data[0]} {tag} "{data[2 + tag_length:].decode("utf-8", "backslashreplace")}"'
+    return data.hex()
+
+
+def _dns_wire_exchange(query, address):
+    """Send one DNS query over UDP, falling back to TCP when the answer is truncated."""
+    family = socket.AF_INET6 if ":" in address[0] else socket.AF_INET
+    with socket.socket(family, socket.SOCK_DGRAM) as udp:
+        udp.settimeout(DNS_TEST_TIMEOUT_S)
+        udp.connect(address)
+        udp.send(query)
+        reply = udp.recv(4096)
+    if len(reply) >= 12 and reply[:2] == query[:2] and not reply[2] & 0x02:
+        return reply
+    with socket.create_connection(address, timeout=DNS_TEST_TIMEOUT_S) as tcp:
+        tcp.sendall(len(query).to_bytes(2, "big") + query)
+        stream = tcp.makefile("rb")
+        size = int.from_bytes(stream.read(2), "big")
+        return stream.read(size)
+
+
+def query_dns_server(domain, record_type, address, exchange=_dns_wire_exchange):
+    """Ask the DNS server at address for domain/record_type. Returns (rcode, [record strings])."""
+    type_number = DNS_TEST_RECORD_TYPES[record_type]
+    question = b"".join(
+        bytes([len(label)]) + label.encode("ascii") for label in domain.split(".")
+    ) + b"\x00" + type_number.to_bytes(2, "big") + b"\x00\x01"
+    query = secrets.token_bytes(2) + b"\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00" + question
+    reply = exchange(query, address)
+    try:
+        if len(reply) < 12 or reply[:2] != query[:2] or not reply[2] & 0x80:
+            raise ValueError("unexpected reply")
+        rcode = reply[3] & 0x0F
+        offset = 12
+        for _ in range(int.from_bytes(reply[4:6], "big")):
+            offset = _dns_wire_name(reply, offset)[1] + 4
+        records = []
+        for _ in range(int.from_bytes(reply[6:8], "big")):
+            offset = _dns_wire_name(reply, offset)[1]
+            if offset + 10 > len(reply):
+                raise ValueError("truncated record")
+            answer_type = int.from_bytes(reply[offset:offset + 2], "big")
+            length = int.from_bytes(reply[offset + 8:offset + 10], "big")
+            value = _dns_wire_rdata(reply, offset + 10, length, answer_type)
+            if answer_type != type_number:
+                value = f"{DNS_TEST_TYPE_NAMES.get(answer_type, f'TYPE{answer_type}')} {value}"
+            records.append(value)
+            offset += 10 + length
+    except (IndexError, ValueError) as exc:
+        raise OSError(f"the DNS server sent a reply that could not be read ({exc})") from exc
+    return rcode, list(dict.fromkeys(records))
 
 
 def normalize_dns_test_domain(value):
@@ -286,33 +426,35 @@ def normalize_dns_test_domain(value):
     except UnicodeError as exc:
         raise ValueError("Enter a valid internationalized domain name.") from exc
     labels = ascii_domain.split(".")
-    label_pattern = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$")
+    # Service labels such as _dmarc or _sip._tcp start with an underscore.
+    label_pattern = re.compile(r"^_?[a-z0-9](?:[a-z0-9-]{0,60}[a-z0-9])?$")
     if len(labels) < 2 or any(not label_pattern.fullmatch(label) for label in labels):
         raise ValueError("Enter a valid fully qualified domain name.")
     return ascii_domain
 
 
-def perform_dns_test_lookup(domain, record_type, resolver=None):
-    family = DNS_TEST_RECORD_TYPES.get(record_type)
-    if family is None:
-        raise ValueError("Record type must be A or AAAA.")
-    if resolver is None:
-        resolver = socket.getaddrinfo
+def perform_dns_test_lookup(domain, record_type, query=None):
+    """Resolve domain through the SOC's Technitium DNS server, so the query is also logged there."""
+    if record_type not in DNS_TEST_RECORD_TYPES:
+        raise ValueError(DNS_TEST_RECORD_TYPE_ERROR)
+    address = dns_test_resolver_address()
+    resolver_name = f"Technitium DNS ({address[0]}:{address[1]})"
     started = time.perf_counter()
     try:
-        answers = resolver(domain, None, family, socket.SOCK_STREAM)
-    except socket.gaierror as exc:
-        status = "not_found" if exc.errno == socket.EAI_NONAME else "resolver_error"
-        message = (
-            f"No {record_type} record was returned by the configured resolver."
-            if status == "not_found"
-            else f"The configured system DNS resolver failed: {exc}"
-        )
-        records = []
+        rcode, records = (query or query_dns_server)(domain, record_type, address)
+    except OSError as exc:
+        status, records = "resolver_error", []
+        reason = "did not answer in time" if isinstance(exc, TimeoutError) else f"could not be queried: {exc}"
+        message = f"{resolver_name} {reason}. Check that the Technitium server is running."
     else:
-        records = list(dict.fromkeys(answer[4][0] for answer in answers))
-        status = "resolved" if records else "no_records"
-        message = None if records else f"No {record_type} record was returned."
+        if rcode == 0:
+            status = "resolved" if records else "no_records"
+            message = None if records else f"The domain exists but has no {record_type} record."
+        elif rcode == 3:
+            status, records, message = "not_found", [], "This domain does not exist (NXDomain)."
+        else:
+            status, records = "resolver_error", []
+            message = f"{resolver_name} answered {DNS_TEST_RCODES.get(rcode, f'RCODE {rcode}')}."
     return {
         "domain": domain,
         "record_type": record_type,
@@ -320,7 +462,197 @@ def perform_dns_test_lookup(domain, record_type, resolver=None):
         "records": records,
         "latency_ms": round((time.perf_counter() - started) * 1000, 2),
         "message": message,
+        "resolver": resolver_name,
     }
+
+
+DNS_ZONE_LOCK = threading.Lock()
+
+
+def _record_dns_test(organization_id, domain, record_type):
+    """Run one DNS Test Lab lookup through Technitium and save it as a test event."""
+    lookup = perform_dns_test_lookup(domain, record_type)
+    event = {
+        "id": f"dns-test-{uuid.uuid4().hex[:12]}",
+        "organization_id": organization_id,
+        "timestamp": _iso_now(),
+        "domain": domain,
+        "record_type": record_type,
+        "status": lookup["status"],
+        "records": lookup["records"],
+        "latency_ms": lookup["latency_ms"],
+        "message": lookup["message"],
+        "source": "DNS Test Lab",
+        "resolver": lookup.get("resolver"),
+        "label": "DNS TEST LAB — SENT THROUGH TECHNITIUM",
+    }
+    current_store().add_dns_test_event(event)
+    return lookup, event
+
+
+def _wait_for_soc_receipt(name, timeout_s=2.0):
+    """After a Technitium lookup, wait for the query to reach the SOC's log (pushed by the
+    PushLogger app, or copied by the log watcher). Returns {"received", "ms"}."""
+    started = time.perf_counter()
+    # The listener names files by date; check both local and UTC dates around midnight.
+    paths = {RAW / f"{datetime.now().strftime('%Y-%m-%d')}.log",
+             RAW / f"{datetime.now(timezone.utc).strftime('%Y-%m-%d')}.log"}
+    needle = f"qname: {name.lower()};".encode()
+    while True:
+        for path in paths:
+            try:
+                with open(path, "rb") as handle:
+                    handle.seek(max(0, path.stat().st_size - 65536))
+                    if needle in handle.read().lower():
+                        return {"received": True, "ms": round((time.perf_counter() - started) * 1000)}
+            except OSError:
+                pass
+        if time.perf_counter() - started >= timeout_s:
+            return {"received": False, "ms": None}
+        time.sleep(0.02)
+
+
+def _workspace_domain(organization_id):
+    """The domain saved in the workspace's Settings, normalized, or ""."""
+    document = _firestore_get_document("organizations", organization_id)
+    domain = _firestore_value((document or {}).get("fields", {}), "domain", "") or ""
+    try:
+        return normalize_dns_test_domain(domain) if domain else ""
+    except ValueError:
+        return ""
+
+
+def _claim_workspace_domain(organization_id, domain):
+    """Save domain as the workspace's domain when it has none yet (never overwrites one)."""
+    current = _workspace_domain(organization_id)
+    if current:
+        return current
+    _firestore_patch_document("organizations", organization_id, {
+        "domain": {"stringValue": domain},
+        "domainStatus": {"stringValue": "pending_verification"},
+    })
+    return domain
+
+
+def _workspace_zone(organization_id):
+    """(zone, entry) of the Technitium zone this workspace created, or (None, None)."""
+    for zone, entry in current_store().dns_zones().items():
+        if entry.get("organization_id") == organization_id:
+            return zone, entry
+    return None, None
+
+
+def _zone_is_reserved(zone):
+    template = technitium_zones.template_zone()
+    return zone == template or zone.endswith("." + template) or template.endswith("." + zone)
+
+
+class ZoneConflict(ValueError):
+    """The zone can't be created for this workspace (HTTP 409)."""
+
+
+def _host_workspace_zone(organization_id, domain):
+    """Create domain as this workspace's Technitium zone. Call with DNS_ZONE_LOCK held."""
+    if "_" in domain:
+        raise ValueError("A zone name can't contain underscores.")
+    if domain != _workspace_domain(organization_id):
+        raise ZoneConflict("Save this domain as your workspace domain first (Settings → Primary domain).")
+    zone, _entry = _workspace_zone(organization_id)
+    if zone:
+        if zone == domain:
+            raise ZoneConflict(f"{domain} is already hosted on Technitium.")
+        raise ZoneConflict(f"Your workspace already hosts {zone}. Remove that zone first.")
+    owners = current_store().dns_zones()
+    taken_by_other = domain in owners and owners[domain].get("organization_id") != organization_id
+    if _zone_is_reserved(domain) or taken_by_other or domain in technitium_zones.list_zone_names():
+        raise ZoneConflict(f"{domain} is already in use on the SOC's DNS server "
+                           "and can't be added to your workspace.")
+    technitium_zones.ensure_logging_settings()  # Settings → Logging, as the SOC needs it
+    result = technitium_zones.create_zone(domain)
+    current_store().set_dns_zone(domain, {
+        "organization_id": organization_id,
+        "created_at": _iso_now(),
+        "template": result["template"],
+    })
+    current_store().record_customer_action(
+        "DNS_ZONE_CREATED", f"{organization_id} zone={domain}", actor="dnsguard-website")
+    return result
+
+
+DNS_ZONE_SYNC = {"interval_s": 0, "last_run": None, "created": [], "error": None}
+
+
+def dns_zone_sync_once():
+    """Make sure every subscribed workspace's saved domain is hosted on Technitium.
+
+    Creates the zone for a workspace that has a domain but no zone yet, and re-creates a zone
+    DNSGuard created that has gone missing from Technitium (e.g. after Technitium was reset).
+    Returns the zones it created.
+    """
+    created = []
+    if not technitium_zones.is_configured():
+        return created
+    changed = technitium_zones.ensure_logging_settings()
+    if changed:
+        print(f"[dns-zone-sync] restored Technitium logging settings: {', '.join(changed)}", flush=True)
+    if not os.getenv("FIRESTORE_EMULATOR_HOST"):
+        return created
+    existing = technitium_zones.list_zone_names()
+    for document in _firestore_collection_documents("organizations"):
+        organization_id = document.get("name", "").rsplit("/", 1)[-1]
+        domain = _workspace_domain(organization_id) if organization_id else ""
+        if not domain:
+            continue
+        zone, _entry = _workspace_zone(organization_id)
+        missing = zone == domain and domain not in existing
+        if zone and not missing:
+            continue
+        try:
+            if not _capture_access_state(organization_id).get("allowed"):
+                continue
+            with DNS_ZONE_LOCK:
+                if missing:
+                    current_store().set_dns_zone(domain, None)  # forget it, then host it again
+                _host_workspace_zone(organization_id, domain)
+            created.append(domain)
+        except (ZoneConflict, ValueError):
+            continue  # e.g. the domain belongs to another workspace: leave it to the customer
+    return created
+
+
+def dns_zone_sync_loop(interval_s):
+    """Background loop: run dns_zone_sync_once every interval_s seconds."""
+    DNS_ZONE_SYNC["interval_s"] = interval_s
+    while True:
+        try:
+            created = dns_zone_sync_once()
+            DNS_ZONE_SYNC.update(last_run=_iso_now(), error=None)
+            if created:
+                DNS_ZONE_SYNC["created"] = (created + DNS_ZONE_SYNC["created"])[:20]
+                print(f"[dns-zone-sync] hosted on Technitium: {', '.join(created)}", flush=True)
+        except (technitium_zones.TechnitiumError, OSError, RuntimeError, ValueError) as exc:
+            DNS_ZONE_SYNC.update(last_run=_iso_now(), error=str(exc))
+        time.sleep(interval_s)
+
+
+def _dns_zone_payload(organization_id, access):
+    zone, entry = _workspace_zone(organization_id)
+    payload = {
+        "configured": technitium_zones.is_configured(),
+        "template": technitium_zones.template_zone(),
+        "allowed": bool(access.get("allowed")),
+        "zone": dict(entry, name=zone) if zone else None,
+        "records": [],
+        "error": None,
+        "sync": {"interval_s": DNS_ZONE_SYNC["interval_s"], "last_run": DNS_ZONE_SYNC["last_run"]},
+        "record_types": technitium_zones.record_types(),
+    }
+    if zone:
+        try:
+            payload["records"] = technitium_zones.zone_records(zone)
+        except technitium_zones.TechnitiumError as exc:
+            payload["error"] = str(exc)
+    return payload
 
 
 def _allowed_local_origin(origin):
@@ -375,7 +707,7 @@ class Store:
     def _default_records(key):
         if key in ("audit", "dns_test_events"):
             return []
-        if key == "capture_binding":
+        if key in ("capture_binding", "dns_zones"):
             return {}
         if key == "triage":
             return {k: type(v)() for k, v in TRIAGE_DEFAULT.items()}
@@ -453,6 +785,26 @@ class Store:
             self._atomic_write(self.files["dns_test_events"], data)
             self._cache["dns_test_events"] = data
         return event
+
+    def dns_zones(self):
+        """{zone: {"organization_id", "created_at", ...}} for zones DNSGuard created in Technitium."""
+        with self.lock:
+            records = self._cache["dns_zones"]["records"]
+            if not isinstance(records, dict):
+                raise ValueError("Stored DNS zones are invalid.")
+            return copy.deepcopy(records)
+
+    def set_dns_zone(self, zone, entry):
+        """Save (entry) or forget (entry None) the owner of a zone DNSGuard created."""
+        with self.lock:
+            records = dict(self._cache["dns_zones"]["records"])
+            if entry is None:
+                records.pop(zone, None)
+            else:
+                records[zone] = entry
+            data = {"schema_version": SCHEMA_VERSION, "records": records}
+            self._atomic_write(self.files["dns_zones"], data)
+            self._cache["dns_zones"] = data
 
     def capture_binding(self):
         with self.lock:
@@ -777,6 +1129,25 @@ class Store:
     def analysts(self):
         with self.lock:
             return list(self._cache["analysts"]["records"])
+
+    def upsert_customer_analyst(self, actor_id, name, organization_id):
+        """Record a signed-in DNSGuard customer as a SOC user so their actions are attributed."""
+        record = {"id": actor_id, "name": name, "role": CUSTOMER_SOC_ROLE,
+                  "customer": True, "organization_id": organization_id}
+        with self.lock:
+            records = self._cache["analysts"]["records"]
+            for index, existing in enumerate(records):
+                if existing.get("id") == actor_id:
+                    if existing == record:
+                        return
+                    if not existing.get("customer"):
+                        raise ValueError("That SOC user id belongs to an analyst.")
+                    records[index] = record
+                    break
+            else:
+                records.append(record)
+            self._atomic_write(self.files["analysts"], self._cache["analysts"])
+            STATE.bump()
 
     # ── audit ───────────────────────────────────────────────────
     def _flush_audit(self):
@@ -1256,6 +1627,116 @@ def export_status():
     return EXPORTS.status()
 
 
+_ML_FIELDS = ("ml_score_A", "ml_verdict_A", "ml_score_B", "ml_combined_score", "ml_combined_label",
+              "ml_combined_verdict", "ml_threat_score", "ml_confidence", "fusion_method")
+_WINDOW_ML_CACHE = {"mtime": None, "by_client": {}}
+
+
+def _nxdomain_queries_by_client():
+    """NXDOMAIN queries with their per-query ML scores (WEEK3_ML), grouped by client, sorted by time.
+    Cached on the file's mtime: the pipeline rewrites it together with the alert file."""
+    try:
+        mtime = WEEK3_ML.stat().st_mtime
+    except OSError:
+        return {}
+    if _WINDOW_ML_CACHE["mtime"] != mtime:
+        by_client = {}
+        for r in read_json(WEEK3_ML) or []:
+            if str(r.get("response_code", "")).lower() != "nxdomain":
+                continue
+            try:
+                ts = datetime.fromisoformat(str(r.get("timestamp")))
+            except ValueError:
+                continue
+            by_client.setdefault(r.get("client_ip"), []).append((ts, r))
+        for rows in by_client.values():
+            rows.sort(key=lambda x: x[0])
+        _WINDOW_ML_CACHE.update(mtime=mtime, by_client=by_client)
+    return _WINDOW_ML_CACHE["by_client"]
+
+
+def enrich_window_alerts(alerts, window=timedelta(minutes=15)):
+    """Window rules (Excessive NXDOMAIN) count a client's failed lookups over 15 minutes, so the engine
+    attaches no per-query ML score and the ML tab showed N/A. Attach the scores of the
+    highest-scoring NXDOMAIN query from that client in that window, plus a summary of all of them,
+    and say so in details.ml_window_summary. Alerts that already carry ML scores are untouched."""
+    targets = [a for a in alerts if "nxdomain" in str(a.get("rule_name", "")).lower()
+               and (a.get("details") or {}).get("ml_score_A") is None
+               and (a.get("details") or {}).get("time_window")]
+    if not targets:
+        return 0
+    by_client = _nxdomain_queries_by_client()
+    done = 0
+    for a in targets:
+        d = a.setdefault("details", {})
+        try:
+            start = datetime.fromisoformat(str(d["time_window"]))
+        except ValueError:
+            continue
+        rows = [r for ts, r in by_client.get(a.get("client_ip"), []) if start <= ts < start + window]
+        scored = [r for r in rows if isinstance(r.get("ml_threat_score"), (int, float))]
+        if not scored:
+            continue
+        top = max(scored, key=lambda r: r["ml_threat_score"])
+        for k in _ML_FIELDS:
+            if top.get(k) is not None:
+                d[k] = top[k]
+        threats = [r["ml_threat_score"] for r in scored]
+        d["ml_window_summary"] = {
+            "basis": "highest-scoring NXDOMAIN query from this client in this 15-minute window",
+            "top_domain": top.get("domain"), "top_query_time": top.get("timestamp"),
+            "queries_scored": len(scored),
+            "flagged_by_fusion": sum(1 for r in scored if r.get("ml_combined_label") == 1),
+            "mean_threat_score": round(sum(threats) / len(threats), 4),
+        }
+        done += 1
+    return done
+
+
+def _impact_domain_match(alert_domain, confirmed_domain):
+    alert_domain = (alert_domain or "").lower().rstrip(".")
+    confirmed_domain = (confirmed_domain or "").lower().rstrip(".")
+    return bool(confirmed_domain) and (
+        alert_domain == confirmed_domain or alert_domain.endswith("." + confirmed_domain))
+
+
+def apply_confirmed_impacts(alerts):
+    """Raise alerts to Critical where a trusted impact confirmation covers their domain.
+
+    This is the only path to Critical (see docs/SEVERITY_POLICY.md): a confirmation is a
+    recorded analyst/IR decision, never attacker-controlled DNS data. Confirmations live in
+    data/confirmed_impacts.json (managed by scripts/confirm_impact.py). Re-applied on every
+    load, so a pipeline re-run never silently drops a declared incident.
+    """
+    store = read_json(CONFIRMED_IMPACTS)
+    records = store.get("records") if isinstance(store, dict) else None
+    if not isinstance(records, list) or not records:
+        return 0
+    # Same rule as dns_detect.detection.severity.verified_impact, inlined so the dashboard
+    # never depends on the detection package being importable at request time.
+    def _valid(r):
+        return (isinstance(r, dict) and r.get("status") == "confirmed"
+                and str(r.get("source", "")).strip()
+                and r.get("kind") in {"exfiltration", "service_impairment", "integrity_loss"}
+                and bool(str(r.get("evidence", "")).strip()))
+    valid = [r for r in records if _valid(r)]
+    if not valid:
+        return 0
+    raised = 0
+    for alert in alerts:
+        for record in valid:
+            if any(_impact_domain_match(alert.get(k), record.get("domain"))
+                   for k in ("domain",)) or _impact_domain_match(
+                       (alert.get("details") or {}).get("query"), record.get("domain")):
+                alert["severity"] = "Critical"
+                details = alert.setdefault("details", {})
+                details["verified_impact"] = {k: record.get(k) for k in
+                                              ("source", "status", "kind", "evidence", "at", "domain")}
+                raised += 1
+                break
+    return raised
+
+
 def load_alerts(force=False):
     """Reload the alert file when it changed. Marks alerts never seen before."""
     try:
@@ -1267,6 +1748,16 @@ def load_alerts(force=False):
     data = read_json(ALERTS)
     if not data:
         return
+    try:
+        raised = apply_confirmed_impacts(data.get("alerts", []))
+        if raised:
+            print(f"[dashboard] confirmed-impact overlay raised {raised} alert(s) to Critical", flush=True)
+    except Exception as e:   # the overlay is additive; never block the feed
+        print(f"[dashboard] confirmed-impact overlay skipped: {e}", file=sys.stderr)
+    try:
+        enrich_window_alerts(data.get("alerts", []))
+    except Exception as e:   # enrichment is display-only; never block loading the alert feed
+        print(f"[dashboard] window-alert ML enrichment skipped: {e}", file=sys.stderr)
     now = time.time()
     with STATE.lock:
         first_run = not STATE.baseline_loaded
@@ -1519,7 +2010,9 @@ def _run_pipeline_locked(zscore, custom_cmd, env, t0, beat):
 
 
 def _stop_pipeline_without_entitlement():
-    if CAPTURE_STOP_REQUEST.is_set():
+    # The standalone lab SOC keeps processing its own logs; a customer workspace
+    # being unlinked or suspended only changes what that customer may see.
+    if CAPTURE_STOP_REQUEST.is_set() and not _standalone_lab_capture():
         access = dict(STATE.capture_access)
         if access.get("allowed"):
             access.update({
@@ -1808,7 +2301,7 @@ def build_state(t_from=None, t_to=None):
         mode = STATE.mode
         store = DEMO_STORE if mode == "demo" else STORE
         mgmt_all = store.all_alert_mgmt()
-        d = STATE.alerts_data or {}
+        d = scope_data(STATE.alerts_data or {})
         alerts = list(d.get("alerts", []))
         now = time.time()
         alerts.sort(key=lambda a: (a.get("_first_seen", 0), a.get("timestamp", "")), reverse=True)
@@ -1865,7 +2358,9 @@ def build_state(t_from=None, t_to=None):
             "top_techniques": techs.most_common(6),
             "feed": feed,
             "feed_matched": feed_matched,
-            "history": STATE.history[-HISTORY_LIMIT:],
+            # The query-rate history is SOC-wide, so a customer view leaves it out.
+            "history": STATE.history[-HISTORY_LIMIT:] if REQUEST_SCOPE.get() is None else [],
+            "scope": None if REQUEST_SCOPE.get() is None else {"domains": list(REQUEST_SCOPE.get())},
             "monitoring": monitoring,
             "models": {k: meta.get(k) for k in ("last_trained", "total_samples", "attack_samples", "benign_samples")},
             "model_version": model_version,
@@ -2082,6 +2577,10 @@ def check_request(method, headers, path=""):
     origin = headers.get("Origin")
     local_demo_post_paths = {
         "/api/dns-test/run",
+        "/api/dns-zone/create",
+        "/api/dns-zone/record",
+        "/api/dns-zone/delete",
+        "/api/dns-zone/simulate",
         "/api/capture/register",
         "/api/capture/unlink",
     }
@@ -2122,10 +2621,90 @@ def run_gate_allows(now=None):
         return True, 0.0
 
 
+# ── per-customer view ─────────────────────────────────────────────
+# None = an analyst (sees everything). A tuple of domains = a DNSGuard website customer, who
+# sees only alerts for their own domain(s). Set per request from the gateway's
+# X-SOC-Customer-Org header (trusted only with the gateway's internal token).
+REQUEST_SCOPE = contextvars.ContextVar("REQUEST_SCOPE", default=None)
+_SCOPE_CACHE = {}          # org id → (expires, domains)
+_SCOPED_QUERY_CACHE = {}   # (domains, file signature) → count
+
+
+def customer_scope_domains(organization_id):
+    """The domains a customer workspace may see: its simulated zone and its saved domain."""
+    cached = _SCOPE_CACHE.get(organization_id)
+    if cached and cached[0] > time.time():
+        return cached[1]
+    domains = set()
+    zone, _entry = _workspace_zone(organization_id)
+    if zone:
+        domains.add(zone)
+    try:
+        saved = _workspace_domain(organization_id)
+    except (OSError, RuntimeError, ValueError):
+        saved = ""
+    if saved:
+        domains.add(saved)
+    result = tuple(sorted(domains))
+    _SCOPE_CACHE[organization_id] = (time.time() + 30, result)
+    return result
+
+
+def _name_in(name, domains):
+    if not isinstance(name, str):
+        return False
+    name = name.lower().rstrip(".")
+    return any(name == d or name.endswith("." + d) for d in domains)
+
+
+def alert_in_scope(alert, domains):
+    details = alert.get("details") or {}
+    if any(_name_in(n, domains) for n in (
+            alert.get("domain"), alert.get("query"), alert.get("qname"),
+            details.get("query"), details.get("qname"), details.get("domain"))):
+        return True
+    # Aggregate alerts (e.g. the NXDOMAIN rule) keep domain "N/A" and list the real
+    # names under details.sample_domains; match the workspace against those.
+    samples = details.get("sample_domains")
+    return isinstance(samples, list) and any(_name_in(n, domains) for n in samples)
+
+
+def scoped_query_count(domains):
+    """DNS queries to domains in the SOC's raw logs (cached until the logs change)."""
+    files = sorted(RAW.glob("*.log"))
+    signature = tuple((f.name, f.stat().st_size) for f in files)
+    key = (domains, signature)
+    if key not in _SCOPED_QUERY_CACHE:
+        count = 0
+        for f in files:
+            with open(f, "r", encoding="utf-8", errors="ignore") as handle:
+                for line in handle:
+                    start = line.find("QNAME: ")
+                    if start >= 0 and _name_in(line[start + 7:line.find(";", start)], domains):
+                        count += 1
+        _SCOPED_QUERY_CACHE.clear()
+        _SCOPED_QUERY_CACHE[key] = count
+    return _SCOPED_QUERY_CACHE[key]
+
+
+def scope_data(data):
+    """STATE.alerts_data as the current request may see it."""
+    domains = REQUEST_SCOPE.get()
+    if domains is None or not data:
+        return data
+    alerts = [a for a in data.get("alerts", []) if alert_in_scope(a, domains)]
+    view = dict(data, alerts=alerts, total_alerts=len(alerts))
+    try:
+        view["total_queries_analyzed"] = scoped_query_count(domains)
+    except OSError:
+        view["total_queries_analyzed"] = None
+    return view
+
+
 def _find_alert_by_fp(fp):
     """Locate a live alert dict by its fp_hex in the current alerts_data."""
     with STATE.lock:
-        d = STATE.alerts_data or {}
+        d = scope_data(STATE.alerts_data or {})
         for a in d.get("alerts", []):
             if fp_hex(a) == fp:
                 return a
@@ -2181,7 +2760,7 @@ def _match_event(a, q):
 def _derive_devices():
     """Honest client-IP + collection-source summary. NOT a device inventory."""
     with STATE.lock:
-        alerts = list((STATE.alerts_data or {}).get("alerts", []))
+        alerts = list(scope_data(STATE.alerts_data or {}).get("alerts", []))
     now = time.time()
     by_ip = {}
     for a in alerts:
@@ -2246,7 +2825,7 @@ def _stats(values):
 
 def _live_alerts():
     with STATE.lock:
-        return list((STATE.alerts_data or {}).get("alerts", []))
+        return list(scope_data(STATE.alerts_data or {}).get("alerts", []))
 
 
 def compute_metrics(hours=24.0):
@@ -2261,6 +2840,8 @@ def compute_metrics(hours=24.0):
     ttd, tta, ttr = [], [], []
     open_by_sev, status_counts, verdicts = Counter(), Counter(), Counter()
     matrix = {}
+    if REQUEST_SCOPE.get() is not None:
+        analysts = {}  # a customer doesn't see analyst workload
     workload = {aid: {"analyst": aid, "name": a.get("name"), "open": 0, "total": 0} for aid, a in analysts.items()}
     sla_breached = 0
     in_window = 0
@@ -2553,6 +3134,9 @@ def triage_cases(mode):
         data = STATE.alerts_data or {}
         alerts = list(data.get("alerts", []))
         sig = (id(data), len(alerts), STATE.alerts_mtime, mode, zones)
+    if REQUEST_SCOPE.get() is not None:  # a customer: group only their own alerts, uncached
+        alerts = scope_data({"alerts": alerts})["alerts"]
+        return evidence.group_alerts([(a, fp_hex(a)) for a in alerts], mode, zones)
     with _CASE_CACHE["lock"]:
         if _CASE_CACHE["sig"] == sig:
             return _CASE_CACHE["cases"]
@@ -3357,7 +3941,7 @@ def _firestore_get_document(collection, document_id):
 def _firestore_patch_document(collection, document_id, fields):
     document_url = (
         f"{_firestore_document_root()}/{collection}/"
-        f"{urllib.parse.quote(document_id, safe='')}"
+        f"{quote(document_id, safe='')}"
     )
     query = urlencode([("updateMask.fieldPaths", name) for name in fields])
     payload = json.dumps({"fields": fields}).encode("utf-8")
@@ -3415,7 +3999,7 @@ def _subscription_access(fields, now=None):
     if status in ("Active", "Trialing") and expiry > now:
         return True, "active", "Subscription is active."
     if status == "Past due" and expiry + timedelta(days=7) > now:
-        return True, "past_due_grace", "Subscription is in its seven-day demo grace period."
+        return True, "past_due_grace", "Subscription is in its seven-day grace period."
     if status == "Cancelled" and _firestore_value(fields, "cancelAtPeriodEnd") is True and expiry > now:
         return True, "cancelled_until_period_end", "Cancelled subscription remains active through its period end."
     if expiry <= now or status == "Past due":
@@ -3423,8 +4007,15 @@ def _subscription_access(fields, now=None):
     return False, "inactive", "The subscription is not active."
 
 
+def _standalone_lab_capture():
+    return os.environ.get("SOC_STANDALONE_CAPTURE") == "1" and STATE.mode == "live"
+
+
 def _capture_access_state(organization_id=None):
-    if os.environ.get("SOC_STANDALONE_CAPTURE") == "1" and STATE.mode == "live":
+    # Standalone lab mode lets the SOC's own pipeline run without a customer
+    # entitlement. A customer workspace (organization_id given) is still checked
+    # against its access token, subscription, and suspension state.
+    if organization_id is None and _standalone_lab_capture():
         return {
             "linked": False,
             "allowed": True,
@@ -3434,6 +4025,14 @@ def _capture_access_state(organization_id=None):
             "message": "Local Capstone SOC capture is active.",
         }
     binding = STORE.capture_binding()
+    automatic = False
+    if organization_id and _standalone_lab_capture():
+        # The SOC's own pipeline is running, so a workspace with a working access token sees its
+        # results without a separate link step (even if an older token of its was linked).
+        # Everything below still checks that token.
+        subscribed = _subscribed_workspace_binding(organization_id)
+        if subscribed:
+            binding, automatic = subscribed, True
     bound_org = binding.get("organization_id")
     if not bound_org:
         return {
@@ -3442,7 +4041,7 @@ def _capture_access_state(organization_id=None):
             "read_only": True,
             "organization_id": None,
             "status": "unlinked",
-            "message": "Register an active demo key to link the local capture.",
+            "message": "Link an active access token to connect this workspace to the SOC.",
         }
     if organization_id and organization_id != bound_org:
         return {
@@ -3494,7 +4093,7 @@ def _capture_access_state(organization_id=None):
             "read_only": True,
             "organization_id": bound_org,
             "status": "key_inactive",
-            "message": "The linked demo key is revoked or no longer matches this workspace.",
+            "message": "The linked access token is revoked or no longer matches this workspace.",
         }
 
     subscription = _firestore_get_document("subscriptions", subscription_id)
@@ -3517,17 +4116,171 @@ def _capture_access_state(organization_id=None):
         "organization_id": bound_org,
         "status": entitlement_status,
         "plan": _firestore_value(subscription_fields, "planName"),
+        "automatic": automatic,
         "message": message if allowed else f"{message} Existing results are read-only.",
+    }
+
+
+def _subscribed_workspace_binding(organization_id):
+    """A binding for the workspace's working access token (active, subscription current), or None."""
+    if not _valid_workspace_id(organization_id):
+        return None
+    for document in _firestore_collection_documents("activation_keys"):
+        fields = document.get("fields", {})
+        subscription_id = _firestore_value(fields, "subscriptionId")
+        key_document_id = document.get("name", "").rsplit("/", 1)[-1]
+        if (
+            _firestore_value(fields, "orgId") == organization_id
+            and _firestore_value(fields, "status") == "active"
+            and subscription_id
+            and _workspace_entitlement(organization_id, key_document_id, subscription_id)[0]
+        ):
+            return {
+                "organization_id": organization_id,
+                "key_document_id": key_document_id,
+                "subscription_id": subscription_id,
+            }
+    return None
+
+
+# Access tokens issued by the DNSGuard website: DNSG- plus 32 hex characters in groups of four.
+# The shorter DEMO- form is the older format and is still accepted.
+CUSTOMER_TOKEN_RE = re.compile(r"DNSG(?:-[A-F0-9]{4}){8}|DEMO(?:-[A-F0-9]{4}){3}")
+CUSTOMER_USERNAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{2,29}")
+# A signed-in customer works in the SOC with the same reach as the most senior analyst role.
+CUSTOMER_SOC_ROLE = "Customer · Tier 3"
+CUSTOMER_LOGIN_INVALID = "Invalid credentials. Check your username, password, and access token."
+
+
+def _auth_emulator_root():
+    emulator_host = os.getenv("FIREBASE_AUTH_EMULATOR_HOST", "").strip()
+    if not emulator_host:
+        raise RuntimeError("Customer sign-in requires the local Firebase Auth emulator.")
+    if "://" not in emulator_host:
+        emulator_host = f"http://{emulator_host}"
+    parsed_host = urlparse(emulator_host)
+    if (
+        parsed_host.scheme != "http"
+        or parsed_host.hostname not in ("127.0.0.1", "localhost", "::1")
+        or not parsed_host.port
+        or parsed_host.path
+        or parsed_host.query
+        or parsed_host.fragment
+    ):
+        raise RuntimeError("Customer sign-in only supports a localhost Firebase Auth emulator.")
+    return f"{parsed_host.scheme}://{parsed_host.netloc}/identitytoolkit.googleapis.com/v1"
+
+
+def _auth_emulator_password_matches(email, password, uid):
+    """True when the website account `uid` signs in with this email and password."""
+    request = Request(
+        f"{_auth_emulator_root()}/accounts:signInWithPassword?key=local-soc",
+        data=json.dumps({"email": email, "password": password, "returnSecureToken": False}).encode("utf-8"),
+        method="POST",
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=5) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        if exc.code == 400:       # wrong password, unknown or disabled account
+            return False
+        raise RuntimeError(f"Local Firebase Auth request failed ({exc.code}).") from exc
+    return isinstance(payload, dict) and secrets.compare_digest(str(payload.get("localId", "")), uid)
+
+
+def _workspace_entitlement(organization_id, key_document_id, subscription_id):
+    """(allowed, message) for a customer workspace: not suspended, token active, subscription current."""
+    organization = _firestore_get_document("organizations", organization_id)
+    if not organization:
+        return False, "This workspace no longer exists."
+    if _firestore_value(organization.get("fields", {}), "monitoringSuspended", False) is True:
+        return False, "This workspace is suspended by the SOC administrator."
+    key_document = _firestore_get_document("activation_keys", key_document_id)
+    key_fields = (key_document or {}).get("fields", {})
+    if (
+        not key_document
+        or _firestore_value(key_fields, "status") != "active"
+        or _firestore_value(key_fields, "orgId") != organization_id
+        or _firestore_value(key_fields, "subscriptionId") != subscription_id
+    ):
+        return False, "Your access token is revoked or no longer active."
+    subscription = _firestore_get_document("subscriptions", subscription_id)
+    subscription_fields = (subscription or {}).get("fields", {})
+    if not subscription or _firestore_value(subscription_fields, "orgId") != organization_id:
+        return False, "Your subscription is unavailable."
+    allowed, _, message = _subscription_access(subscription_fields)
+    return allowed, message
+
+
+def _verify_customer_login(username, password, access_token):
+    """Check a DNSGuard website customer's username, password, and access token.
+
+    Returns the SOC identity for the session. Raises PermissionError with a message that is safe to
+    show on the sign-in page: generic until the username and password are proven, specific after.
+    """
+    if (
+        not isinstance(username, str) or not isinstance(password, str) or not isinstance(access_token, str)
+        or not CUSTOMER_USERNAME_RE.fullmatch(username.strip())
+        or not 1 <= len(password) <= 256
+        or not CUSTOMER_TOKEN_RE.fullmatch(access_token.strip())
+    ):
+        raise PermissionError(CUSTOMER_LOGIN_INVALID)
+    username, access_token = username.strip(), access_token.strip()
+
+    name_document = _firestore_get_document("usernames", username.lower())
+    uid = _firestore_value((name_document or {}).get("fields", {}), "uid")
+    if not _valid_workspace_id(uid):
+        raise PermissionError(CUSTOMER_LOGIN_INVALID)
+    user_fields = (_firestore_get_document("users", uid) or {}).get("fields", {})
+    email = _firestore_value(user_fields, "email")
+    organization_id = _firestore_value(user_fields, "orgId")
+    if not email or not _valid_workspace_id(organization_id):
+        raise PermissionError(CUSTOMER_LOGIN_INVALID)
+    if not _auth_emulator_password_matches(email, password, uid):
+        raise PermissionError(CUSTOMER_LOGIN_INVALID)
+
+    member = _firestore_get_document(f"organizations/{organization_id}/members", uid)
+    if not member or _firestore_value(member.get("fields", {}), "active") is not True:
+        raise PermissionError("Your account is no longer an active member of its workspace.")
+
+    key_document = next(
+        (
+            document for document in _firestore_collection_documents("activation_keys")
+            if _firestore_value(document.get("fields", {}), "orgId") == organization_id
+            and secrets.compare_digest(
+                str(_firestore_value(document.get("fields", {}), "key", "")), access_token)
+        ),
+        None,
+    )
+    if not key_document:
+        raise PermissionError("That access token does not belong to your workspace.")
+    key_document_id = key_document.get("name", "").rsplit("/", 1)[-1]
+    subscription_id = _firestore_value(key_document.get("fields", {}), "subscriptionId")
+    if not key_document_id or not subscription_id:
+        raise PermissionError("That access token does not belong to your workspace.")
+    allowed, message = _workspace_entitlement(organization_id, key_document_id, subscription_id)
+    if not allowed:
+        raise PermissionError(message)
+
+    display_name = _firestore_value(user_fields, "username") or username
+    actor = f"customer-{username.lower()}"
+    STORE.upsert_customer_analyst(actor, f"{display_name} (customer)", organization_id)
+    STORE.record_customer_action("CUSTOMER_SOC_SIGN_IN", organization_id, actor=actor)
+    return {
+        "ok": True,
+        "actor": actor,
+        "organization_id": organization_id,
+        "key_document_id": key_document_id,
+        "subscription_id": subscription_id,
     }
 
 
 def _register_capture(organization_id, activation_key):
     if not _valid_workspace_id(organization_id):
         raise ValueError("Workspace identifier is invalid.")
-    if not isinstance(activation_key, str) or not re.fullmatch(
-        r"DEMO-[A-F0-9]{4}-[A-F0-9]{4}-[A-F0-9]{4}", activation_key
-    ):
-        raise ValueError("Enter an active DEMO key from this workspace.")
+    if not isinstance(activation_key, str) or not CUSTOMER_TOKEN_RE.fullmatch(activation_key):
+        raise ValueError("Enter an active access token from this workspace.")
 
     existing = STORE.capture_binding()
     if existing.get("organization_id") not in (None, organization_id):
@@ -3551,7 +4304,7 @@ def _register_capture(organization_id, activation_key):
         or _firestore_value(key_fields, "orgId") != organization_id
         or not subscription_id
     ):
-        raise PermissionError("That demo key is invalid, revoked, or belongs to another workspace.")
+        raise PermissionError("That access token is invalid, revoked, or belongs to another workspace.")
 
     organization = _firestore_get_document("organizations", organization_id)
     if not organization:
@@ -3562,12 +4315,12 @@ def _register_capture(organization_id, activation_key):
     if not _firestore_value(organization_fields, "domain"):
         raise PermissionError("Add a customer domain before linking the local capture.")
     if _firestore_value(organization_fields, "domainStatus") != "verified_demo":
-        raise PermissionError("Complete the simulated domain verification before linking the local capture.")
+        raise PermissionError("Verify your domain before linking the local capture.")
 
     subscription = _firestore_get_document("subscriptions", subscription_id)
     subscription_fields = (subscription or {}).get("fields", {})
     if not subscription or _firestore_value(subscription_fields, "orgId") != organization_id:
-        raise PermissionError("The demo key does not have a matching workspace subscription.")
+        raise PermissionError("The access token does not have a matching workspace subscription.")
     allowed, _, message = _subscription_access(subscription_fields)
     if not allowed:
         raise PermissionError(message)
@@ -3584,6 +4337,10 @@ def _register_capture(organization_id, activation_key):
 
 
 def _set_cached_capture_access(access):
+    # In standalone lab mode the cached state describes the lab pipeline only;
+    # per-customer answers must not overwrite it.
+    if _standalone_lab_capture() and access.get("status") != "local_lab":
+        return
     with STATE.lock:
         updated = dict(access)
         if STATE.capture_access != updated:
@@ -3783,10 +4540,137 @@ class Handler(BaseHTTPRequestHandler):
         self._security_headers()
         self.end_headers()
 
+    @staticmethod
+    def _simulate_record(organization_id, body, zone):
+        """One step from the website's Input Domain form: host the workspace's domain on
+        Technitium if needed, then add the record (domain, type, value). Call with
+        DNS_ZONE_LOCK held. Returns {"added": ..., "hosted": ...}."""
+        name = normalize_dns_test_domain(body.get("domain"))
+        record_type = str(body.get("record_type") or "").upper()
+        if record_type not in technitium_zones.RECORD_PARAMS:
+            raise ValueError("To simulate a record, choose one of: "
+                             + ", ".join(technitium_zones.RECORD_PARAMS) + ".")
+        wanted = technitium_zones.zone_for(name)
+        workspace_domain = _claim_workspace_domain(organization_id, wanted)
+        hosted = None
+        if not zone:
+            if workspace_domain != wanted:
+                raise ZoneConflict(f"Your workspace domain is {workspace_domain}. "
+                                   f"Simulate records under {workspace_domain}.")
+            hosted = _host_workspace_zone(organization_id, wanted)
+            zone = wanted
+        if name != zone and not name.endswith("." + zone):
+            raise ZoneConflict(f"Your simulated domain is {zone}. Use {zone} or a name under it, "
+                               f"e.g. www.{zone}.")
+        params = technitium_zones.record_params(record_type, body, zone)
+        alias = params.get("cname") or params.get("aname") or params.get("dname")
+        if alias and alias.lower() == name:
+            raise ValueError(f"{record_type} {name} can't point to itself. Use another name for the "
+                             f"alias, e.g. blog.{zone} → www.{zone}.")
+        ttl = technitium_zones.ttl_value(body.get("ttl"))
+        try:
+            technitium_zones.add_record(zone, name, record_type, ttl, params)
+        except technitium_zones.TechnitiumError as exc:
+            if exc.status == 503 or "already exists" not in str(exc).lower():
+                raise  # an identical record already there is fine: it's simulated already
+        return {"added": {"name": name, "type": record_type}, "hosted": hosted}
+
+    def handle_dns_zone(self, path):
+        """Create/remove the workspace's own Technitium zone and add/delete its records."""
+        if not self._dns_test_request_is_local():
+            self.send_json(403, {"error": "DNS zones can be managed only from the DNSGuard website."})
+            return
+        ok, body = _json_body(self)
+        if not ok:
+            self.send_json(400, body)
+            return
+        organization_id = body.get("org_id")
+        if not isinstance(organization_id, str) or not organization_id:
+            self.send_json(400, {"error": "org_id is required."})
+            return
+        try:
+            access = _capture_access_state(organization_id)
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.send_json(503, {"error": f"Unable to verify your subscription: {exc}"})
+            return
+        if not access.get("allowed"):
+            self.send_json(403, {"error": access.get("message") or "An active subscription is required."})
+            return
+        result = {}
+        try:
+            with DNS_ZONE_LOCK:
+                zone, _entry = _workspace_zone(organization_id)
+                if path == "/api/dns-zone/simulate":
+                    result = self._simulate_record(organization_id, body, zone)
+                elif path == "/api/dns-zone/create":
+                    domain = normalize_dns_test_domain(body.get("domain"))
+                    result = _host_workspace_zone(organization_id, domain)
+                elif not zone:
+                    self.send_json(404, {"error": "Your workspace doesn't host a zone yet. Create one first."})
+                    return
+                elif path == "/api/dns-zone/delete":
+                    technitium_zones.delete_zone(zone)
+                    current_store().set_dns_zone(zone, None)
+                    current_store().record_customer_action(
+                        "DNS_ZONE_DELETED", f"{organization_id} zone={zone}", actor="dnsguard-website")
+                else:
+                    record_type = str(body.get("type") or "").upper()
+                    if record_type not in technitium_zones.RECORD_PARAMS:
+                        raise ValueError("Record type must be one of: "
+                                         + ", ".join(technitium_zones.RECORD_PARAMS) + ".")
+                    name = technitium_zones.record_name(body.get("name"), zone)
+                    if body.get("action") == "add":
+                        params = technitium_zones.record_params(record_type, body, zone)
+                        ttl = technitium_zones.ttl_value(body.get("ttl"))
+                        technitium_zones.add_record(zone, name, record_type, ttl, params)
+                        result = {"added": {"name": name, "type": record_type}}
+                    elif body.get("action") == "delete":
+                        rdata = body.get("rdata")
+                        keys = technitium_zones.RECORD_PARAMS[record_type]
+                        if not isinstance(rdata, dict) or set(rdata) != set(keys) or \
+                                not all(isinstance(rdata[key], (str, int)) for key in keys):
+                            raise ValueError("The record to delete is incomplete.")
+                        technitium_zones.delete_record(zone, name, record_type,
+                                                       {key: str(rdata[key]) for key in keys})
+                        result = {"deleted": {"name": name, "type": record_type}}
+                    else:
+                        raise ValueError("action must be add or delete.")
+        except ZoneConflict as exc:
+            self.send_json(409, {"error": str(exc)})
+            return
+        except ValueError as exc:
+            self.send_json(400, {"error": str(exc)})
+            return
+        except technitium_zones.TechnitiumError as exc:
+            self.send_json(exc.status, {"error": str(exc)})
+            return
+        except (OSError, RuntimeError) as exc:
+            self.send_json(503, {"error": f"The DNS zone could not be updated: {exc}"})
+            return
+
+        added = result.get("added")
+        if added and "*" not in added["name"]:
+            lookup_type = "A" if added["type"] == "ANAME" else added["type"]
+            try:
+                result["lookup"], result["event"] = _record_dns_test(
+                    organization_id, added["name"], lookup_type)
+                result["soc"] = _wait_for_soc_receipt(added["name"])
+            except (OSError, ValueError):
+                pass
+        try:
+            payload = _dns_zone_payload(organization_id, access)
+        except (OSError, RuntimeError, ValueError) as exc:
+            payload = {"error": str(exc)}
+        self.send_json(200, {**payload, **result})
+
     def do_OPTIONS(self):
         path = urlparse(self.path).path
         cors_post_paths = {
             "/api/dns-test/run",
+            "/api/dns-zone/create",
+            "/api/dns-zone/record",
+            "/api/dns-zone/delete",
+            "/api/dns-zone/simulate",
             "/api/capture/register",
             "/api/capture/unlink",
         }
@@ -3884,7 +4768,31 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
 
     # ── GET ────────────────────────────────────────────────────
+    def _request_scope(self):
+        """None for analysts; the customer's domains when the gateway says it's a customer."""
+        organization_id = (self.headers.get("X-SOC-Customer-Org") or "").strip()
+        if not organization_id or not os.environ.get("SOC_INTERNAL_TOKEN"):
+            return None  # only the gateway (holding the internal token) can mark a customer
+        try:
+            return customer_scope_domains(organization_id)
+        except (OSError, RuntimeError, ValueError):
+            return ()   # can't tell which domain: show nothing rather than everything
+
     def do_GET(self):
+        token = REQUEST_SCOPE.set(self._request_scope())
+        try:
+            self._do_GET()
+        finally:
+            REQUEST_SCOPE.reset(token)
+
+    def do_POST(self):
+        token = REQUEST_SCOPE.set(self._request_scope())
+        try:
+            self._do_POST()
+        finally:
+            REQUEST_SCOPE.reset(token)
+
+    def _do_GET(self):
         if not self._guarded("GET"):
             return
         url = urlparse(self.path)
@@ -4008,6 +4916,24 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, {"records": records, "source": "local-emulator"})
             return
 
+        if path == "/api/dns-zone":
+            if not self._dns_test_request_is_local():
+                self.send_json(403, {"error": "DNS zones can be managed only from the DNSGuard website."})
+                return
+            organization_id = (query.get("org_id") or [""])[0]
+            if not organization_id:
+                self.send_json(400, {"error": "org_id is required."})
+                return
+            try:
+                access = _capture_access_state(organization_id)
+                payload = _dns_zone_payload(organization_id, access)
+                payload["domain"] = _workspace_domain(organization_id)
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.send_json(503, {"error": f"Unable to load the DNS zone: {exc}"})
+                return
+            self.send_json(200, payload)
+            return
+
         if path == "/api/customer-state":
             if not self._dns_test_request_is_local():
                 self.send_json(403, {"error": "Customer detection data is available only to the local demo website."})
@@ -4052,7 +4978,9 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/analysts":
-            self.send_json(200, {"records": current_store().analysts(), "authenticated": False})
+            scope = REQUEST_SCOPE.get()
+            self.send_json(200, {"records": current_store().analysts(), "authenticated": False,
+                                 "scope": None if scope is None else {"domains": list(scope)}})
             return
 
         if path == "/api/alerts":
@@ -4150,7 +5078,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/devices":
             with STATE.lock:
                 mode = STATE.mode
-                alerts = list((STATE.alerts_data or {}).get("alerts", []))
+                alerts = list(scope_data(STATE.alerts_data or {}).get("alerts", []))
             self.send_json(200, {
                 "clients": _derive_devices(),
                 "sources": [] if mode == "demo" else _collection_sources(alerts),
@@ -4181,7 +5109,12 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/incidents":
             store = current_store()
             integrations = {k: v for k, v in STORE.integrations().items() if isinstance(v, dict)}
-            self.send_json(200, {"records": store.incidents(),
+            records = store.incidents()
+            if REQUEST_SCOPE.get() is not None:  # a customer: incidents made of their own alerts only
+                visible = {fp_hex(a) for a in _live_alerts()}
+                records = [r for r in records if r.get("alert_fps") and set(r["alert_fps"]) <= visible]
+                integrations = {}
+            self.send_json(200, {"records": records,
                                  "integrations": redact_deep(integrations)})
             return
 
@@ -4214,7 +5147,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(404, b"not found", "text/plain")
 
     # ── POST ───────────────────────────────────────────────────
-    def do_POST(self):
+    def _do_POST(self):
         if not self._guarded("POST"):
             return
         url = urlparse(self.path)
@@ -4248,39 +5181,58 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 domain = normalize_dns_test_domain(body.get("domain"))
                 record_type = body.get("record_type")
-                if not isinstance(record_type, str):
-                    raise ValueError("Record type must be A or AAAA.")
+                if not isinstance(record_type, str) or record_type.upper() not in DNS_TEST_RECORD_TYPES:
+                    raise ValueError(DNS_TEST_RECORD_TYPE_ERROR)
                 record_type = record_type.upper()
-                if record_type not in DNS_TEST_RECORD_TYPES:
-                    raise ValueError("Record type must be A or AAAA.")
             except ValueError as exc:
                 self.send_json(400, {"error": str(exc)})
                 return
 
-            lookup = perform_dns_test_lookup(domain, record_type)
-            event = {
-                "id": f"dns-test-{uuid.uuid4().hex[:12]}",
-                "organization_id": organization_id,
-                "timestamp": _iso_now(),
-                "domain": domain,
-                "record_type": record_type,
-                "status": lookup["status"],
-                "records": lookup["records"],
-                "latency_ms": lookup["latency_ms"],
-                "message": lookup["message"],
-                "source": "DNS Test Lab",
-                "label": "SYNTHETIC TEST — NOT SCORED BY ML",
-            }
             try:
-                current_store().add_dns_test_event(event)
+                lookup, event = _record_dns_test(organization_id, domain, record_type)
             except (OSError, ValueError) as exc:
                 self.send_json(500, {"error": f"DNS lookup completed, but its test event could not be saved: {exc}"})
                 return
             self.send_json(200, {
                 "lookup": lookup,
                 "event": event,
-                "disclaimer": "The event is synthetic dashboard test data, separate from real DNS detections.",
+                "disclaimer": "The query was sent to the SOC's Technitium DNS server, so it is also logged there "
+                              "and analyzed by the SOC like any other DNS query.",
             })
+            return
+
+        if path in ("/api/dns-zone/create", "/api/dns-zone/record", "/api/dns-zone/delete",
+                    "/api/dns-zone/simulate"):
+            self.handle_dns_zone(path)
+            return
+
+        if path in ("/api/customer-login", "/api/customer-login/check"):
+            # Called only by the SOC gateway (never proxied from browsers); it needs the gateway token.
+            if not os.environ.get("SOC_INTERNAL_TOKEN"):
+                self.send_json(403, {"error": "Customer sign-in is only available through the SOC gateway."})
+                return
+            ok, body = _json_body(self)
+            if not ok:
+                self.send_json(400, body)
+                return
+            try:
+                if path == "/api/customer-login":
+                    result = _verify_customer_login(
+                        body.get("username"), body.get("password"), body.get("access_token"))
+                else:
+                    ids = [body.get(k) for k in ("organization_id", "key_document_id", "subscription_id")]
+                    if not all(_valid_workspace_id(value) for value in ids):
+                        self.send_json(400, {"error": "Session identifiers are invalid."})
+                        return
+                    allowed, message = _workspace_entitlement(*ids)
+                    result = {"ok": allowed, "message": message}
+            except PermissionError as exc:
+                self.send_json(401, {"error": str(exc)})
+                return
+            except (OSError, RuntimeError, ValueError) as exc:
+                self.send_json(503, {"error": f"Customer sign-in is unavailable: {exc}"})
+                return
+            self.send_json(200, result)
             return
 
         if path == "/api/capture/register":
@@ -4591,7 +5543,7 @@ class Handler(BaseHTTPRequestHandler):
     def _list_alerts(self, query, t_from=None, t_to=None):
         # Page the complete alert set. /api/state remains a bounded overview.
         with STATE.lock:
-            data = STATE.alerts_data or {}
+            data = scope_data(STATE.alerts_data or {})
             mode = STATE.mode
             alerts = list(data.get("alerts", []))
         mgmt_all = (DEMO_STORE if mode == "demo" else STORE).all_alert_mgmt()
@@ -4653,7 +5605,7 @@ class Handler(BaseHTTPRequestHandler):
     def _list_events(self, query, t_from=None, t_to=None):
         # events are the same alerts but exposed with full details and filters
         with STATE.lock:
-            alerts = list((STATE.alerts_data or {}).get("alerts", []))
+            alerts = list(scope_data(STATE.alerts_data or {}).get("alerts", []))
         filtered = [a for a in alerts if in_time_range(a, t_from, t_to) and _match_event(a, query)]
         filtered.sort(key=lambda a: event_epoch(a) or 0, reverse=True)   # newest activity first
         try:
@@ -4911,6 +5863,9 @@ def main():
                    help="extra Host header name to accept (repeatable); needed when --host is not loopback")
     p.add_argument("--csp-report-only", action="store_true",
                    help="send CSP as Report-Only (debugging); default enforces it")
+    p.add_argument("--zone-sync", type=float,
+                   default=float(os.environ.get("SOC_DNS_ZONE_SYNC_SECONDS") or 30),
+                   help="seconds between DNS zone syncs to Technitium (0 turns it off)")
     p.add_argument("--require-verdict", action="store_true",
                    help="refuse Resolved/Closed until the analyst records a TP/FP verdict")
     args = p.parse_args()
@@ -4951,6 +5906,8 @@ def main():
     threading.Thread(target=demo_loop, args=(args,), daemon=True).start()
     threading.Thread(target=watch_loop, args=(args,), daemon=True).start()
     threading.Thread(target=manual_run_loop, args=(args,), daemon=True).start()
+    if not args.demo and args.zone_sync > 0:
+        threading.Thread(target=dns_zone_sync_loop, args=(args.zone_sync,), daemon=True).start()
     EXPORTS.start()
     ENRICHER.start()
 

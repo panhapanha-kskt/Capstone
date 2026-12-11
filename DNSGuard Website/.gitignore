@@ -22,3 +22,14 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local Firebase emulator data saved by `npm run emulators` (local accounts and demo records)
+.emulator-data
+
+# Old functions packages being deleted by scripts/link-functions-deps.sh
+functions/.node_modules-old-*
+.emulator-data.saving
+.emulator-data.old
+
+# Emulator export leftovers (contain test accounts)
+firebase-export-*/

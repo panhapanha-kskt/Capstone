@@ -12,24 +12,23 @@ export function createDemoInvoicePdf(invoice) {
     currency: invoice.currency || "USD",
   }).format((Number(invoice.amountCents) || 0) / 100);
   const rows = [
-    "DNSGuard Demo Invoice",
+    "DNSGuard Invoice",
     `Invoice: ${invoice.invoiceNumber || invoice.id || "N/A"}`,
-    `Date: ${invoice.createdAt?.toDate?.().toLocaleDateString?.() || "Demo date"}`,
-    `Organization: ${invoice.billingDetails?.companyName || "Demo organization"}`,
-    `Contact: ${invoice.billingDetails?.contactName || "Demo contact"}`,
-    `Plan: ${invoice.planName || "DNSGuard demo plan"}`,
+    `Date: ${invoice.createdAt?.toDate?.().toLocaleDateString?.() || "-"}`,
+    `Organization: ${invoice.billingDetails?.companyName || "-"}`,
+    `Contact: ${invoice.billingDetails?.contactName || "-"}`,
+    `Plan: ${invoice.planName || "DNSGuard plan"}`,
     `Billing period: ${invoice.interval || "monthly"}`,
     `Total: ${amount}`,
-    "Payment status: Demo only - no real payment",
+    "Payment status: Sandbox billing - no charge collected",
   ];
 
   const body = [
-    "BT /F1 20 Tf 55 735 Td (DNSGuard Demo Invoice) Tj ET",
-    "BT /F1 10 Tf 55 710 Td (DEMO - NOT A REAL INVOICE) Tj ET",
+    "BT /F1 20 Tf 55 735 Td (DNSGuard Invoice) Tj ET",
+    "BT /F1 10 Tf 55 710 Td (Sandbox billing - no charge collected) Tj ET",
     ...rows.slice(1).map((row, index) =>
       `BT /F1 12 Tf 55 ${675 - index * 27} Td (${safePdfText(row)}) Tj ET`,
     ),
-    "q 0.9 g BT /F1 36 Tf 0.707 0.707 -0.707 0.707 100 300 Tm (DEMO - NOT A REAL INVOICE) Tj ET Q",
   ].join("\n");
 
   const objects = [

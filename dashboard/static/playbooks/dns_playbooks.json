@@ -1,0 +1,329 @@
+{
+  "version": 1,
+  "updated": "2026-12-09",
+  "scope": "Tier 1 SOC triage for DNS alerts. Guidance only; nothing runs automatically.",
+  "playbooks": [
+    {
+      "id": "dns-tunneling",
+      "title": "DNS Tunneling / Exfiltration",
+      "match": {
+        "types": ["ML Detection", "DNS Tunneling", "Deep Subdomain"],
+        "rule_regex": "tunnel|subdomain|ml model"
+      },
+      "summary": "The ML bridge scored this query as DNS tunneling: data or C2 commands hidden in long, encoded subdomain labels under one parent domain. Tier 1 must decide whether this is a real covert channel, an approved product that uses DNS this way, or a model/data error.",
+      "severity_hint": "Treat HIGH confidence plus many unique encoded labels under one unknown parent domain as urgent; a single hit on a known vendor or CDN domain is low priority.",
+      "mitre": [
+        { "id": "T1071.004", "name": "Application Layer Protocol: DNS", "url": "https://attack.mitre.org/techniques/T1071/004/" },
+        { "id": "T1572", "name": "Protocol Tunneling", "url": "https://attack.mitre.org/techniques/T1572/" },
+        { "id": "T1048.003", "name": "Exfiltration Over Unencrypted Non-C2 Protocol", "url": "https://attack.mitre.org/techniques/T1048/003/" },
+        { "id": "T1568", "name": "Dynamic Resolution", "url": "https://attack.mitre.org/techniques/T1568/" }
+      ],
+      "phases": [
+        {
+          "name": "Triage",
+          "steps": [
+            { "text": "Check ML confidence. HIGH with both paths agreeing is a strong signal; LOW or paths disagreeing means read the query yourself before trusting the score.", "field": "details.ml_confidence" },
+            { "text": "Compare Path A and Path B scores with the combined score. A high combined score driven by only one path is weaker evidence; note which path fired in your case notes.", "field": "details.ml_combined_score" },
+            { "text": "Split the domain into labels and find the parent (registered) domain. Encoded labels under one parent are the tunnel pattern; subdomain >180 chars or 2+ labels >52 chars is highly suspicious.", "field": "domain" },
+            { "text": "Note the query type. TXT, NULL or CNAME answers carry more data and suit tunnels; NULL/PRIVATE records have almost no legitimate use and are highly suspicious.", "field": "details.query_type" },
+            { "text": "Read the enriched reputation. A known-malicious or newly seen parent domain raises priority; a well-known security, CDN or cloud vendor domain points toward benign_positive.", "field": "enriched_reputation" }
+          ]
+        },
+        {
+          "name": "Investigate",
+          "steps": [
+            { "text": "Open the Related tab and count how many unique subdomains this client sent under the same parent. Tunnels query each name once, so a high unique-to-total ratio is a strong signal.", "field": "client_ip" },
+            { "text": "Check whether queries keep a near-constant length (e.g. labels padded to the same size). Normal names are short (about 13-16 chars); many long, uniform queries suggest chunked data." },
+            { "text": "Look for beaconing: repeated queries from the client to the same parent at regular intervals. Steady timing plus encoded labels suggests C2 rather than a one-off lookup." },
+            { "text": "Confirm attack_signature (e.g. ENCODING) matches what you see in the name. If the label is a plain word, hash-style CDN key or reverse lookup, suspect model logic, not an attack.", "field": "details.attack_signature" },
+            { "text": "Identify the host behind client_ip (asset owner, role). Servers or user PCs sending encoded subdomains to an unknown domain matter more than a known security appliance.", "field": "client_ip" },
+            { "text": "Check if other clients query the same parent domain. One host only suggests a single infection; many hosts can mean an approved agent rolled out fleet-wide, or a wider compromise.", "field": "domain" }
+          ]
+        },
+        {
+          "name": "Escalate / Contain",
+          "steps": [
+            { "text": "Escalate to Tier 2/IR with: client_ip and host owner, parent domain, 3-5 sample encoded queries, query types, first/last seen times, ML scores and confidence." },
+            { "text": "Request that Tier 2 or the DNS team sinkhole or block the parent domain at the resolver/PDNS. Do not block it yourself.", "field": "domain" },
+            { "text": "Request host isolation for review if the client is a user endpoint or server and the tunnel is still active; IR should check which process is generating the queries.", "field": "client_ip" },
+            { "text": "If the traffic looks like a DNS-tunnel VPN used by a staff member to bypass policy, flag it to Tier 2 as a policy violation rather than malware, with the same evidence." }
+          ]
+        },
+        {
+          "name": "Close",
+          "steps": [
+            { "text": "Record the verdict and write one line of reasoning: parent domain, who owns it, and why it is or is not a tunnel. Verdicts become ML retraining labels, so be precise." },
+            { "text": "If benign (approved security/telemetry product), note the vendor and parent domain so Tier 2 can consider an allowlist entry; do not edit allowlists yourself.", "field": "domain" },
+            { "text": "Mark other open alerts from the same client and parent domain as duplicate of this one, linking the primary alert ID in the notes." }
+          ]
+        }
+      ],
+      "escalate_when": [
+        "ML confidence is HIGH and the parent domain is unknown, newly seen, or has bad reputation.",
+        "The client sends many unique long/encoded labels under the same parent domain (each name queried once).",
+        "Query types are TXT, NULL or other unusual record types to a domain the host never used before.",
+        "Queries show regular beaconing intervals or keep running after the alert time.",
+        "Multiple internal hosts query the same unknown parent domain with encoded labels."
+      ],
+      "benign_when": [
+        "Parent domain belongs to an approved security product (AV, EDR, anti-spam, reputation lookup) that uses DNS for file/domain checks.",
+        "Names are CDN or cloud load-balancer hostnames with hash-like labels, served by a well-known provider.",
+        "Queries are DNS blocklist or ASN lookups (e.g. Spamhaus, Team Cymru) that embed IPs or hashes in labels.",
+        "Software update, monitoring or service-discovery tooling that legitimately generates many subdomains under the organisation's own domain."
+      ],
+      "verdict_guide": {
+        "true_positive": "Encoded labels under an unknown/malicious parent domain with tunnel behaviour (many unique names, TXT/NULL, beaconing) and no approved business owner.",
+        "benign_positive": "It really is DNS tunneling-like traffic, but from an approved product or service (AV/EDR lookups, reputation queries, sanctioned tool).",
+        "fp_model_logic": "The name is not encoded data at all (normal word, CDN key, reverse lookup) and the model scored it high anyway.",
+        "fp_bad_data": "The alert fields are wrong or incomplete: truncated/garbled domain, wrong client_ip, missing scores, or a parsing/ingest error.",
+        "duplicate": "Same client and same parent domain already covered by an open or closed alert you have investigated.",
+        "undetermined": "Evidence is inconclusive (no host owner, no reputation, too few samples); escalate or leave a note on what data is missing."
+      },
+      "references": [
+        { "title": "MITRE ATT&CK T1071.004 Application Layer Protocol: DNS", "url": "https://attack.mitre.org/techniques/T1071/004/" },
+        { "title": "MITRE ATT&CK T1572 Protocol Tunneling", "url": "https://attack.mitre.org/techniques/T1572/" },
+        { "title": "MITRE ATT&CK T1048.003 Exfiltration Over Unencrypted Non-C2 Protocol", "url": "https://attack.mitre.org/techniques/T1048/003/" },
+        { "title": "Unit 42: DNS Tunneling in the Wild", "url": "https://unit42.paloaltonetworks.com/dns-tunneling-in-the-wild/" },
+        { "title": "Elastic: The plight at the end of the tunnel", "url": "https://www.elastic.co/blog/plight-end-tunnel" },
+        { "title": "Splunk: Detecting DNS Exfiltration - Hunting Your DNS Dragons", "url": "https://www.splunk.com/en_us/blog/security/detect-hunt-dns-exfiltration.html" },
+        { "title": "Elastic Security rule: DNS Tunneling (triage guide)", "url": "https://www.elastic.co/guide/en/security/8.18/dns-tunneling.html" }
+      ]
+    },
+    {
+      "id": "nxdomain-dga",
+      "title": "NXDOMAIN Flood / DGA",
+      "match": {
+        "types": ["NXDOMAIN Flood", "DGA", "Excessive NXDOMAIN"],
+        "rule_regex": "nxdomain|dga|domain generation"
+      },
+      "summary": "One client got an unusually high number of NXDOMAIN (non-existent domain) answers in a short window. Tier 1 must decide whether this is DGA malware hunting for its C2, a random-subdomain (water torture) flood, or a misconfigured app or resolver.",
+      "severity_hint": "Prioritise when sample domains look random across many different parents (DGA) or the client is a user endpoint; a resolver/server failing on one misconfigured name is low priority.",
+      "mitre": [
+        { "id": "T1568.002", "name": "Dynamic Resolution: Domain Generation Algorithms", "url": "https://attack.mitre.org/techniques/T1568/002/" },
+        { "id": "T1568", "name": "Dynamic Resolution", "url": "https://attack.mitre.org/techniques/T1568/" },
+        { "id": "T1008", "name": "Fallback Channels", "url": "https://attack.mitre.org/techniques/T1008/" },
+        { "id": "T1499.002", "name": "Endpoint Denial of Service: Service Exhaustion Flood", "url": "https://attack.mitre.org/techniques/T1499/002/" }
+      ],
+      "phases": [
+        {
+          "name": "Triage",
+          "steps": [
+            { "text": "Compare nxdomain_count with threshold. Just over threshold is weak; several times the threshold in the 15-minute window is strong. Sentinel's reference rule uses 200 per 15 min.", "field": "details.nxdomain_count" },
+            { "text": "Check unique_domains. Many distinct failing names suggests DGA or random-subdomain traffic; a few names failing over and over suggests a misconfigured app or stale hostname.", "field": "details.unique_domains" },
+            { "text": "Read sample_domains. Random-looking second-level names across many parents/TLDs = DGA pattern; random prefixes under ONE parent domain = water torture / PRSD pattern.", "field": "details.sample_domains" },
+            { "text": "Identify what client_ip is: a user endpoint is suspicious; an internal DNS resolver, proxy or mail server is aggregating many users and needs the real source behind it.", "field": "client_ip" }
+          ]
+        },
+        {
+          "name": "Investigate",
+          "steps": [
+            { "text": "Rule out benign failures in sample_domains: in-addr.arpa/ip6.arpa reverse lookups, internal search-suffix names (host.corp.local.corp.local), typos and decommissioned hostnames.", "field": "details.sample_domains" },
+            { "text": "Don't judge on entropy alone: real names like 'clearing-house' and DGA names overlap. Look for unpronounceable letter/digit mixes, or odd concatenated words on cheap/rare TLDs.", "field": "details.sample_domains" },
+            { "text": "Check if any queries from this client to a similar-looking name DID resolve (Related tab). A DGA client that finally resolves one name has likely found its live C2 domain.", "field": "client_ip" },
+            { "text": "Check the Related tab for other alerts on this client (ML Detection, Statistical Anomaly). NXDOMAIN bursts after C2 loss can be a fallback channel (T1008).", "field": "client_ip" },
+            { "text": "If many clients hit NXDOMAIN for random prefixes of the same parent domain at once, treat it as a possible PRSD/water torture DoS against that domain, not a single infection.", "field": "details.sample_domains" }
+          ]
+        },
+        {
+          "name": "Escalate / Contain",
+          "steps": [
+            { "text": "Escalate to Tier 2/IR with: client_ip and owner, nxdomain_count vs threshold, unique_domains, 5-10 sample domains, time window, and any domain that did resolve." },
+            { "text": "Request endpoint investigation of the client (which process makes the lookups) and isolation if DGA is likely; Tier 1 does not isolate hosts.", "field": "client_ip" },
+            { "text": "If a generated name resolved, request that Tier 2 block/sinkhole that domain and its IP at the resolver/PDNS and search for other clients that contacted it.", "field": "domain" },
+            { "text": "For a suspected water torture flood, escalate to the network/DNS team with the targeted parent domain, query rate and top sources so they can rate-limit; do not change DNS config." }
+          ]
+        },
+        {
+          "name": "Close",
+          "steps": [
+            { "text": "Record verdict with the deciding evidence (e.g. 'reverse lookups to in-addr.arpa from mail server' or 'random .info names from laptop, process X')." },
+            { "text": "For a misconfiguration (stale hostname, wrong search suffix), note the broken name and the owning team so Tier 2 can raise a fix or a tuning request.", "field": "details.sample_domains" },
+            { "text": "Mark repeat alerts for the same client and same cause within the window as duplicate and link the primary alert." }
+          ]
+        }
+      ],
+      "escalate_when": [
+        "Sample domains are random-looking names spread across many different parent domains/TLDs.",
+        "The client is a user endpoint or server that is not a resolver, and the count is well above threshold.",
+        "One of the generated-looking names actually resolved, or the client then contacted a new IP.",
+        "The same client also has ML Detection or Statistical Anomaly alerts.",
+        "Many sources query random prefixes of one parent domain at the same time (possible PRSD/water torture DoS)."
+      ],
+      "benign_when": [
+        "The failing names are mostly reverse lookups (in-addr.arpa / ip6.arpa) for unregistered IPs, from a mail, proxy or monitoring server.",
+        "A decommissioned or mistyped hostname is retried in a loop by an application or script.",
+        "Wrong DNS search suffix appends internal domains to every lookup (e.g. name.corp.local.corp.local).",
+        "The client is an internal recursive resolver forwarding many users' typos and dead links."
+      ],
+      "verdict_guide": {
+        "true_positive": "Random/generated domains across many parents from a non-resolver host, or confirmed PRSD flood traffic, with no benign explanation.",
+        "benign_positive": "The NXDOMAIN burst is real but explained: misconfigured app, stale hostname, reverse lookups, search-suffix issue, or resolver aggregation.",
+        "fp_model_logic": "Threshold or rule logic fired on traffic that is normal for this client type (e.g. resolver volume) and the rule should be tuned.",
+        "fp_bad_data": "Counts or samples are wrong: duplicated log ingestion, wrong client_ip, empty sample_domains, or time window parsed incorrectly.",
+        "duplicate": "Same client and same cause already alerted in an earlier window and already triaged.",
+        "undetermined": "Cannot tell DGA from misconfiguration (no samples, unknown host); escalate and note what data is missing."
+      },
+      "references": [
+        { "title": "MITRE ATT&CK T1568.002 Domain Generation Algorithms", "url": "https://attack.mitre.org/techniques/T1568/002/" },
+        { "title": "MITRE ATT&CK T1008 Fallback Channels", "url": "https://attack.mitre.org/techniques/T1008/" },
+        { "title": "MITRE ATT&CK T1499.002 Service Exhaustion Flood", "url": "https://attack.mitre.org/techniques/T1499/002/" },
+        { "title": "Microsoft Sentinel DNS Essentials: Excessive NXDOMAIN DNS Queries (static threshold) rule", "url": "https://github.com/Azure/Azure-Sentinel/blob/master/Solutions/DNS%20Essentials/Analytic%20Rules/ExcessiveNXDOMAINDNSQueriesStaticThresholdBased.yaml" },
+        { "title": "Microsoft Sentinel DNS Essentials: Potential DGA via repetitive failures (anomaly) rule", "url": "https://github.com/Azure/Azure-Sentinel/blob/master/Solutions/DNS%20Essentials/Analytic%20Rules/PotentialDGADetectedviaRepetitiveFailuresAnomalyBased.yaml" },
+        { "title": "SANS ISC: Detecting Random - Finding Algorithmically chosen DNS names (DGA)", "url": "https://isc.sans.edu/diary/Detecting+Random+Finding+Algorithmically+chosen+DNS+names+DGA/19893" },
+        { "title": "Akamai: What are pseudo random subdomain attacks?", "url": "https://www.akamai.com/glossary/what-are-pseudo-random-subdomain-attacks" }
+      ]
+    },
+    {
+      "id": "statistical-anomaly",
+      "title": "Statistical Anomaly (Z-score)",
+      "match": {
+        "types": ["Statistical Anomaly"],
+        "rule_regex": "z-score|zscore|statistical|entropy"
+      },
+      "summary": "A DNS feature (usually label entropy) for this query was far above the learned baseline. Tier 1 must decide whether the outlier is malicious (encoded/generated name) or just an unusual but legitimate name.",
+      "severity_hint": "A Z-score outlier alone is weak evidence; raise priority only when it agrees with ML scores, bad reputation, or other alerts for the same client or domain.",
+      "mitre": [
+        { "id": "T1071.004", "name": "Application Layer Protocol: DNS", "url": "https://attack.mitre.org/techniques/T1071/004/" },
+        { "id": "T1568", "name": "Dynamic Resolution", "url": "https://attack.mitre.org/techniques/T1568/" },
+        { "id": "T1568.002", "name": "Dynamic Resolution: Domain Generation Algorithms", "url": "https://attack.mitre.org/techniques/T1568/002/" }
+      ],
+      "phases": [
+        {
+          "name": "Triage",
+          "steps": [
+            { "text": "Note which feature fired (entropy, length, etc.). Entropy measures character randomness, not maliciousness; length outliers can be legitimate long names.", "field": "details.feature" },
+            { "text": "Compare zscore with threshold. Barely over (e.g. 3.1 vs 3) is weak; far over is a stronger outlier. Check value vs baseline_mean and baseline_std to see the real gap.", "field": "details.zscore" },
+            { "text": "If the baseline_std is tiny, small changes give huge Z-scores; treat those alerts as weaker and mention it in notes as a tuning issue.", "field": "details.baseline_std" },
+            { "text": "If ML fields are present, check ml_confidence and ml_combined_verdict. Statistical + ML agreement raises priority; Z-score alone with benign ML verdict lowers it.", "field": "details.ml_confidence" },
+            { "text": "Roll-up alert (details.overflow=true): this is not one event. Read suppressed (alerts beyond the 300 cap), top_domains, top_clients and first_time/last_time to see what flooded.", "field": "details.overflow" }
+          ]
+        },
+        {
+          "name": "Investigate",
+          "steps": [
+            { "text": "Read the domain yourself. Random letter/digit mixes or long encoded labels support malicious; CDN/cloud hash hostnames, short acronyms and plain words support benign.", "field": "domain" },
+            { "text": "For the overflow roll-up, check whether top_domains share one parent domain (tunnel or noisy app) and whether top_clients is one host (single source) or many (fleet behaviour).", "field": "details.top_domains" },
+            { "text": "Open the Related tab for the same client and domain. Several outliers to one parent from one client look like tunneling; one-off outliers usually are not.", "field": "client_ip" },
+            { "text": "Check enriched reputation and whether the parent domain is newly seen. Unknown or bad reputation plus high entropy warrants escalation.", "field": "enriched_reputation" }
+          ]
+        },
+        {
+          "name": "Escalate / Contain",
+          "steps": [
+            { "text": "If indicators point to tunneling or DGA, switch to that playbook and escalate with its evidence list (client, parent domain, samples, scores, times)." },
+            { "text": "For the overflow roll-up, escalate to Tier 2 with suppressed count, top_domains, top_clients and first/last time; a burst over 300 alerts may need an incident, not one-by-one triage.", "field": "details.suppressed" },
+            { "text": "Request rule tuning from Tier 2/detection engineering when one benign domain or client dominates top_domains/top_clients; do not change thresholds yourself.", "field": "details.top_clients" }
+          ]
+        },
+        {
+          "name": "Close",
+          "steps": [
+            { "text": "Record feature, zscore and why you think it is or is not malicious. These verdicts become ML labels, so separate 'real but benign' from 'model was wrong'." },
+            { "text": "Mark alerts that belong to an already-triaged roll-up or same client+parent as duplicate, linking the primary alert." },
+            { "text": "If many benign alerts come from one domain/client, note it as a tuning candidate (baseline too narrow or missing allowlist) in the close notes.", "field": "domain" }
+          ]
+        }
+      ],
+      "escalate_when": [
+        "Z-score far above threshold AND ML verdict or reputation also says malicious.",
+        "Multiple outliers from the same client to the same unknown parent domain.",
+        "Overflow roll-up shows hundreds of suppressed alerts concentrated on one client or one parent domain.",
+        "The client already has NXDOMAIN Flood or ML Detection alerts."
+      ],
+      "benign_when": [
+        "CDN, cloud or load-balancer hostnames with hash-like labels from a well-known provider.",
+        "Legitimate long domain names (marketing/tracking hosts) that are simply longer than the baseline.",
+        "Reputation, blocklist or telemetry lookups that embed hashes/IPs in labels.",
+        "Baseline is too narrow (very small baseline_std) so ordinary variation produces high Z-scores."
+      ],
+      "verdict_guide": {
+        "true_positive": "Outlier is an encoded or generated name tied to tunneling/DGA behaviour, backed by ML, reputation or related alerts.",
+        "benign_positive": "Name is genuinely unusual (high entropy) but belongs to a legitimate service, so the statistic was right and the activity is harmless.",
+        "fp_model_logic": "The baseline or threshold is wrong for this traffic (tiny std, wrong feature), producing an outlier for a normal name.",
+        "fp_bad_data": "Feature value, baseline or domain is corrupt (truncated name, null baseline, parsing error).",
+        "duplicate": "Same client and domain already triaged, or the alert is covered by an overflow roll-up you already handled.",
+        "undetermined": "Not enough context to tell (no reputation, single sample, unknown host); note what is missing."
+      },
+      "references": [
+        { "title": "MITRE ATT&CK T1071.004 Application Layer Protocol: DNS", "url": "https://attack.mitre.org/techniques/T1071/004/" },
+        { "title": "MITRE ATT&CK T1568.002 Domain Generation Algorithms", "url": "https://attack.mitre.org/techniques/T1568/002/" },
+        { "title": "Splunk Security Content: DNS Query Length With High Standard Deviation", "url": "https://research.splunk.com/network/1a67f15a-f4ff-4170-84e9-08cf6f75d6f5/" },
+        { "title": "SANS ISC: Detecting Random - Finding Algorithmically chosen DNS names (DGA)", "url": "https://isc.sans.edu/diary/Detecting+Random+Finding+Algorithmically+chosen+DNS+names+DGA/19893" },
+        { "title": "Elastic: The plight at the end of the tunnel", "url": "https://www.elastic.co/blog/plight-end-tunnel" }
+      ]
+    },
+    {
+      "id": "dns-generic",
+      "title": "Generic DNS Alert",
+      "match": {
+        "types": [],
+        "rule_regex": ".*"
+      },
+      "summary": "A DNS alert with no dedicated playbook. Tier 1 must establish who queried what, whether the domain is known-bad, and whether the activity fits a known pattern (tunneling, DGA, flood) before closing or escalating.",
+      "severity_hint": "Prioritise by reputation of the domain and the role of the client host; known-bad domain from a server or user endpoint goes first.",
+      "mitre": [
+        { "id": "T1071.004", "name": "Application Layer Protocol: DNS", "url": "https://attack.mitre.org/techniques/T1071/004/" },
+        { "id": "T1568", "name": "Dynamic Resolution", "url": "https://attack.mitre.org/techniques/T1568/" }
+      ],
+      "phases": [
+        {
+          "name": "Triage",
+          "steps": [
+            { "text": "Read the rule name and description to understand what was detected, then confirm the alert fields (domain, client_ip, time) are present and make sense." },
+            { "text": "Check the domain's reputation and age. Known-malicious or newly registered domains raise priority; long-established popular domains lower it.", "field": "enriched_reputation" },
+            { "text": "Identify the client host and its role (user PC, server, resolver). A resolver's IP hides the real requester, so note that you need the upstream source.", "field": "client_ip" }
+          ]
+        },
+        {
+          "name": "Investigate",
+          "steps": [
+            { "text": "Check if the domain shows tunneling signs (long encoded labels, many unique subdomains, TXT/NULL) or DGA signs (random names, many NXDOMAIN); if so, use that playbook.", "field": "domain" },
+            { "text": "Open the Related tab: other alerts for the same client or domain often reveal the bigger story (e.g. NXDOMAIN burst before a tunnel).", "field": "client_ip" },
+            { "text": "Check whether other internal hosts query the same domain. Fleet-wide use suggests a business app; one host suggests a targeted issue.", "field": "domain" }
+          ]
+        },
+        {
+          "name": "Escalate / Contain",
+          "steps": [
+            { "text": "Escalate to Tier 2 with client_ip, host owner, domain, rule name, time range, reputation result and related alert IDs." },
+            { "text": "If the domain is known-malicious, request a block/sinkhole at the resolver or PDNS and an endpoint check of the client; Tier 1 does not apply blocks." },
+            { "text": "If many hosts or a critical server are involved, or the activity is ongoing, ask Tier 2 to open an incident rather than handling alerts one by one." }
+          ]
+        },
+        {
+          "name": "Close",
+          "steps": [
+            { "text": "Record verdict and the evidence behind it in one or two lines; verdicts are used as ML retraining labels." },
+            { "text": "If this alert type recurs and has no playbook, note it so a dedicated playbook can be written." },
+            { "text": "Mark repeats for the same client and domain as duplicate, linking the primary alert." }
+          ]
+        }
+      ],
+      "escalate_when": [
+        "Domain has malicious reputation or matches threat intel.",
+        "Activity matches tunneling or DGA indicators.",
+        "Client is a server or privileged host and the domain is unknown.",
+        "Several related alerts exist for the same client or domain."
+      ],
+      "benign_when": [
+        "Domain belongs to a known business application, update service, CDN or security product.",
+        "Traffic is explained by a known misconfiguration (stale hostname, wrong search suffix).",
+        "Client is a resolver forwarding ordinary user traffic with no malicious domain involved."
+      ],
+      "verdict_guide": {
+        "true_positive": "Malicious domain or confirmed malicious DNS behaviour from the client.",
+        "benign_positive": "Rule fired correctly on real activity that turns out to be legitimate.",
+        "fp_model_logic": "Rule/model logic is wrong for this traffic and fired on normal behaviour.",
+        "fp_bad_data": "Alert built from bad or incomplete data (missing fields, parsing error).",
+        "duplicate": "Same activity already covered by another triaged alert.",
+        "undetermined": "Not enough evidence to decide; escalate and state what is missing."
+      },
+      "references": [
+        { "title": "MITRE ATT&CK T1071.004 Application Layer Protocol: DNS", "url": "https://attack.mitre.org/techniques/T1071/004/" },
+        { "title": "MITRE ATT&CK T1568 Dynamic Resolution", "url": "https://attack.mitre.org/techniques/T1568/" },
+        { "title": "NIST SP 800-61r3 Incident Response Recommendations and Considerations for Cybersecurity Risk Management", "url": "https://csrc.nist.gov/pubs/sp/800/61/r3/final" },
+        { "title": "CISA/NSA: Strengthening Cyber Defense Through Protective DNS", "url": "https://www.cisa.gov/news-events/alerts/2021/03/04/joint-nsa-and-cisa-guidance-strengthening-cyber-defense-through" }
+      ]
+    }
+  ]
+}

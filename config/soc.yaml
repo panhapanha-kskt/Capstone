@@ -27,12 +27,23 @@ detector:                         # Part 1: always on. Three children, each rest
     health_url: http://127.0.0.1:9002/api/health
   gateway:                        # authenticated live SOC at :9000; Python stays private on :9002
     enabled: true
-    cmd: ["{root}/dashboard/data/soc-gateway", "--listen", "127.0.0.1:9000", "--backend", "http://127.0.0.1:9002", "--credentials", "{root}/dashboard/data/gateway-password-credentials.json"]
+    # --customer-login: a DNSGuard website customer signs in at /login with their website username,
+    # password, and access token (the dashboard checks all three in the local Firebase emulator).
+    # --customer-portal: the local DNSGuard website (http://127.0.0.1:5173) may call its few workspace
+    # routes without an analyst login; the dashboard still checks the customer's access token in Firebase.
+    cmd: ["{root}/dashboard/data/soc-gateway", "--listen", "127.0.0.1:9000", "--backend", "http://127.0.0.1:9002", "--credentials", "{root}/dashboard/data/gateway-password-credentials.json", "--customer-portal", "--customer-login"]
     health_url: http://127.0.0.1:9000/healthz
     internal_token_file: dashboard/data/gateway-internal-token
     credentials_file: dashboard/data/gateway-password-credentials.json
     binary: dashboard/data/soc-gateway
+  customer_portal:                # where the dashboard checks DNSGuard website tokens/subscriptions
+    firestore_emulator_host: 127.0.0.1:8080   # local Firebase emulator (DNSGuard Website); "" = leave unset
+    auth_emulator_host: 127.0.0.1:9099        # checks customer passwords for SOC sign-in
+    firebase_project: dnsguard-9e0e1
   technitium_url: http://127.0.0.1:5380   # status only; Docker/Technitium is NOT managed by soc.sh
+  dns_test_resolver: 127.0.0.1:5353       # Technitium's DNS port; the website's DNS Test Lab queries it
+  technitium_api_url: http://127.0.0.1:5380   # Technitium web/API; the token is TECHNITIUM_API_KEY in .env
+  dns_template_zone: cadt.edu.kh          # customer zones copy this zone's records (domain rewritten)
   nice: 0
   stop_timeout_s: 15              # SIGTERM to the child's process group, then SIGKILL after this
 

@@ -153,11 +153,6 @@
   .note .meta b{color:#cfd4e2}
   .note .txt{color:#e8ebf4;font-size:12.5px;white-space:pre-wrap;word-break:break-word}
 
-  .audit-row{display:grid;grid-template-columns:120px 1fr;gap:10px;font-size:11.5px;padding:4px 0;border-bottom:1px dashed #262b3d}
-  .audit-row .t{color:var(--muted);font-variant-numeric:tabular-nums}
-  .audit-row .a{color:#cfd4e2}
-  .audit-row .n{color:var(--muted);grid-column:1/-1;font-size:11px}
-
   .kvtable{display:grid;grid-template-columns:140px 1fr;gap:6px 10px;font-size:12px}
   .kvtable .k{color:var(--muted)}
   .kvtable .v{color:#e8ebf4;word-break:break-all}
@@ -184,6 +179,61 @@
   .rel-row:hover{background:#1f2436}
   .rel-main{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
   .playbook{padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;color:#e8ebf4}
+  .pb{display:flex;flex-direction:column;gap:12px;font-size:12.5px;color:#e3ecf4}
+  .pb-loading{padding:18px;color:var(--muted)}
+  .pb-hero{padding:14px 14px 12px;border:1px solid rgba(91,216,232,.22);border-radius:12px;
+    background:radial-gradient(120% 140% at 0% 0%,rgba(91,216,232,.12),transparent 55%),linear-gradient(180deg,#152a3d,#0f1f2f)}
+  .pb-eyebrow{font-size:10.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#5bd8e8}
+  .pb-title{margin:4px 0 6px;font-size:16px;font-weight:700;color:#fff}
+  .pb-sum{margin:0 0 10px;color:#bcd0df;line-height:1.5}
+  .pb-mitre{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+  .pb-tech{display:inline-flex;gap:6px;align-items:center;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;
+    color:#ffd59e;background:rgba(217,130,43,.12);border:1px solid rgba(217,130,43,.4);text-decoration:none}
+  .pb-tech span{font-weight:500;color:#e8d6bf;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  a.pb-tech:hover{background:rgba(217,130,43,.22)}
+  .pb-conf{padding:8px 10px;border-radius:8px;margin-bottom:8px;line-height:1.45;border-left:3px solid #5bd8e8;background:rgba(91,216,232,.08)}
+  .pb-conf.c-HIGH{border-left-color:#d9822b;background:rgba(217,130,43,.1)}
+  .pb-conf.c-MEDIUM{border-left-color:#c9a227;background:rgba(201,162,39,.1)}
+  .pb-conf.c-LOW{border-left-color:#4a90d9;background:rgba(74,144,217,.1)}
+  .pb-hint{color:#9fb6c8;font-size:12px;margin-bottom:8px}
+  .pb-progress{display:flex;align-items:center;gap:10px;color:#9fb6c8;font-size:11.5px}
+  .pb-bar{flex:1;height:6px;border-radius:999px;background:rgba(255,255,255,.07);overflow:hidden}
+  .pb-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#3fb8cf,#3ddc97);transition:width .25s ease}
+  .pb-mini{padding:4px 10px;border-radius:7px;border:1px solid rgba(91,216,232,.4);background:rgba(91,216,232,.1);color:#dff8fc;
+    font:inherit;font-size:11.5px;font-weight:600;cursor:pointer}
+  .pb-mini:hover{background:rgba(91,216,232,.2)} .pb-mini.ghost{border-color:#33485c;background:none;color:#9fb6c8}
+  .pb-phase{border:1px solid #23384b;border-radius:12px;background:#111f2e;overflow:hidden}
+  .pb-phase.complete{border-color:rgba(61,220,151,.45)}
+  .pb-phase header{display:flex;align-items:center;gap:10px;padding:9px 12px;background:#14273a;border-bottom:1px solid #23384b}
+  .pb-num{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;font-size:11px;font-weight:800;
+    color:#04141c;background:linear-gradient(180deg,#6fe3f0,#3fb8cf)}
+  .pb-phase.complete .pb-num{background:linear-gradient(180deg,#6ff0b4,#2fbf7f)}
+  .pb-pname{flex:1;font-weight:700;letter-spacing:.02em;color:#fff}
+  .pb-count{font-size:11px;color:#8fa6bb}
+  .pb-phase ul{list-style:none;margin:0;padding:4px 0}
+  .pb-phase li label{display:flex;gap:10px;align-items:flex-start;padding:7px 12px;cursor:pointer;line-height:1.5}
+  .pb-phase li label:hover{background:rgba(91,216,232,.05)}
+  .pb-phase li input{margin-top:3px;accent-color:#3ddc97;flex:none}
+  .pb-text{flex:1;min-width:0}
+  .pb-phase li.done .pb-text{color:#7f93a5;text-decoration:line-through;text-decoration-color:rgba(127,147,165,.5)}
+  .pb-field{display:block;margin-top:3px;font-size:11px;color:#8fa6bb;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pb-field code{color:#5bd8e8;background:rgba(91,216,232,.08);padding:0 4px;border-radius:4px}
+  .pb-field b{color:#e3ecf4;font-weight:600} .pb-field em{color:#6f8396}
+  .pb-crit{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:640px){.pb-crit{grid-template-columns:1fr}}
+  .pb-box{padding:10px 12px;border-radius:12px;border:1px solid}
+  .pb-box h5{margin:0 0 6px;font-size:11px;letter-spacing:.08em;text-transform:uppercase}
+  .pb-box ul{margin:0;padding-left:16px;display:flex;flex-direction:column;gap:5px;line-height:1.45}
+  .pb-box.esc{border-color:rgba(224,86,74,.4);background:rgba(224,86,74,.07)} .pb-box.esc h5{color:#ff9b8f}
+  .pb-box.ben{border-color:rgba(61,220,151,.35);background:rgba(61,220,151,.06)} .pb-box.ben h5{color:#7fe8b8}
+  .pb-more{border:1px solid #23384b;border-radius:12px;background:#111f2e;padding:0 12px}
+  .pb-more summary{padding:10px 0;cursor:pointer;font-weight:700;color:#cfe6f3}
+  .pb-verdicts{margin:0 0 10px;display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:6px 12px;line-height:1.45}
+  .pb-verdicts dt{font-weight:700;color:#5bd8e8} .pb-verdicts dd{margin:0;color:#c6d6e3}
+  .pb-refs{margin:0 0 10px;padding-left:18px;display:flex;flex-direction:column;gap:5px}
+  .pb-refs a{color:#7fd3ff} .pb-refs a:hover{color:#fff}
+  .pb-foot{margin:0;color:#6f8396;font-size:11px}
+  @media (prefers-reduced-motion:reduce){.pb-bar i{transition:none}}
   .alerts-status{padding:8px 16px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--border)}
   .alerts-status.bad{color:var(--orange)}
   .alerts-status button{margin-left:10px}
@@ -253,11 +303,11 @@ const SEV_ORDER = ["Low","Medium","High","Critical"];
 const SEV_COLOR = { Low:COLORS.green, Medium:COLORS.yellow, High:COLORS.red, Critical:COLORS.red };
 const SEV_RANK = { Critical:4, High:3, Medium:2, Low:1 };
 const COLUMNS = [
-  ["id","ID"],["weight","Priority Weight"],["severity","Severity"],["assigned","Assigned To"],
+  ["id","ID"],["weight","Priority Weight"],["severity","Severity"],
   ["name","Name"],["source","Source"],["type","Type"],["status","Status"],["escalated","Escalated"],
-  ["verdict","Verdict"],
   ["adate","Assigned Date"],["ack","Ack SLA"],["resp","Response SLA"],["edate","Event Time"],["cdate","Created On"],
 ];
+const EXACT_FILTERS = new Set(["severity", "type"]);   // dropdown filters: exact match, not substring
 const VERDICTS = [
   ["true_positive","True positive"],["benign_positive","Benign positive (expected activity)"],
   ["fp_model_logic","False positive: detection / model logic"],["fp_bad_data","False positive: bad or incomplete data"],
@@ -293,6 +343,140 @@ function playbookFor(a){
   else if (conf === "LOW") steps.unshift("ML confidence LOW: treat as a lead, not a finding. A false-positive verdict here is useful training data.");
   steps.push("Record a verdict before closing. Verdicts are exported as labels for the next model retraining.");
   return steps;
+}
+
+/* ── researched playbooks (static/playbooks/dns_playbooks.json, see .claude/skills/dns-alert-playbooks) ──
+   Loaded once. The first playbook whose match.types has the alert type, or whose rule_regex matches
+   the rule name, wins; dns-generic is last. If the file can't load, playbookFor() above is the fallback. */
+let playbooksPromise = null;
+function loadPlaybooks(){
+  if (!playbooksPromise) playbooksPromise = fetch("/static/playbooks/dns_playbooks.json", {cache:"no-cache"})
+    .then(r => r.ok ? r.json() : Promise.reject(new Error("HTTP " + r.status)))
+    .then(j => Array.isArray(j.playbooks) ? j : Promise.reject(new Error("bad playbook file")))
+    .catch(e => { playbooksPromise = null; throw e; });
+  return playbooksPromise;
+}
+function pickPlaybook(lib, a){
+  for (const pb of lib.playbooks){
+    const m = pb.match || {};
+    if ((m.types || []).includes(a.type)) return pb;
+    if (m.rule_regex){ try { if (new RegExp(m.rule_regex, "i").test(a.name)) return pb; } catch(e){} }
+  }
+  return null;
+}
+const PB_ALIAS = {client_ip:"client", rule_name:"name"};
+function pbField(a, path){
+  const get = (o, parts) => parts.reduce((v, k) => v == null ? undefined : v[k], o);
+  const parts = String(path).split(".");
+  if (PB_ALIAS[parts[0]]) parts[0] = PB_ALIAS[parts[0]];
+  let v = get(a, parts);
+  if (v === undefined) v = get(a._raw || {}, String(path).split("."));
+  return v;
+}
+function pbFmt(v){
+  if (v == null || v === "") return null;
+  if (Array.isArray(v)) return v.length ? v.slice(0, 3).join(", ") + (v.length > 3 ? ` +${v.length - 3} more` : "") : null;
+  if (typeof v === "object"){
+    const e = Object.entries(v);
+    return e.length ? e.slice(0, 3).map(([k, n]) => `${k} (${n})`).join(", ") + (e.length > 3 ? ` +${e.length - 3} more` : "") : null;
+  }
+  if (typeof v === "number") return Number.isInteger(v) ? String(v) : v.toFixed(3);
+  return String(v);
+}
+const safeUrl = u => /^https:\/\//i.test(String(u || "")) ? u : null;
+const PB_DONE_KEY = "soc.playbookDone";
+function pbDoneGet(fp){ try { return (JSON.parse(localStorage.getItem(PB_DONE_KEY)) || {})[fp] || []; } catch(e){ return []; } }
+function pbDoneSet(fp, ids){
+  try {
+    const all = JSON.parse(localStorage.getItem(PB_DONE_KEY)) || {};
+    if (ids.length) all[fp] = ids; else delete all[fp];
+    const keys = Object.keys(all);                     // keep the store small: newest 300 alerts
+    keys.slice(0, Math.max(0, keys.length - 300)).forEach(k => delete all[k]);
+    localStorage.setItem(PB_DONE_KEY, JSON.stringify(all));
+  } catch(e){}
+}
+
+function PlaybookTab({alert}){
+  const [lib, setLib] = useState(null);
+  const [err, setErr] = useState(null);
+  const [done, setDone] = useState(()=>pbDoneGet(alert.fp));
+  const [copied, setCopied] = useState(false);
+  useEffect(()=>{ loadPlaybooks().then(setLib, e=>setErr(e.message)); }, []);
+  useEffect(()=>{ setDone(pbDoneGet(alert.fp)); setCopied(false); }, [alert.fp]);
+
+  const pb = lib ? pickPlaybook(lib, alert) : null;
+  if (err || (lib && !pb)) return html`<${React.Fragment}>
+    <div class="nag info">Researched playbook unavailable${err ? ` (${err})` : ""}; showing the built-in quick steps. Guidance only.</div>
+    <ol class="playbook">${playbookFor(alert).map((s,i)=>html`<li key=${i}>${s}</li>`)}</ol>
+  <//>`;
+  if (!lib) return html`<div class="pb-loading">Loading playbook…</div>`;
+
+  const conf = String((alert.details || {}).ml_confidence || "").toUpperCase();
+  const confNote = conf === "HIGH" ? "Both ML paths agree. Prioritise this alert."
+    : conf === "MEDIUM" ? "One model is confident. Corroborate with a second signal before escalating."
+    : conf === "LOW" ? "Treat as a lead, not a finding. A false-positive verdict here is useful training data." : null;
+  const phases = (pb.phases || []).map((ph, pi) => ({...ph, steps:(ph.steps || []).map((st, si) => ({...st, id:`${pb.id}:${pi}:${si}`}))}));
+  const allIds = phases.flatMap(ph => ph.steps.map(st => st.id));
+  const doneSet = new Set(done.filter(id => allIds.includes(id)));
+  const pct = allIds.length ? Math.round(doneSet.size * 100 / allIds.length) : 0;
+  function toggle(id){
+    const next = doneSet.has(id) ? [...doneSet].filter(x => x !== id) : [...doneSet, id];
+    setDone(next); pbDoneSet(alert.fp, next);
+  }
+  function reset(){ setDone([]); pbDoneSet(alert.fp, []); }
+  function copy(){
+    const lines = [`Playbook: ${pb.title} (alert ${alert.id}, ${alert.name})`, `Progress: ${doneSet.size}/${allIds.length} steps`];
+    phases.forEach(ph => { lines.push("", ph.name.toUpperCase());
+      ph.steps.forEach(st => lines.push(`[${doneSet.has(st.id) ? "x" : " "}] ${st.text}`)); });
+    navigator.clipboard?.writeText(lines.join("\n")).then(()=>{ setCopied(true); setTimeout(()=>setCopied(false), 1800); }, ()=>{});
+  }
+
+  return html`<div class="pb">
+    <div class="pb-hero">
+      <div class="pb-eyebrow">Tier 1 playbook · v${lib.version}${lib.updated ? ` · updated ${lib.updated}` : ""}</div>
+      <h4 class="pb-title">${pb.title}</h4>
+      ${pb.summary ? html`<p class="pb-sum">${pb.summary}</p>` : null}
+      ${(pb.mitre || []).length ? html`<div class="pb-mitre">${pb.mitre.map(t => safeUrl(t.url)
+          ? html`<a key=${t.id} class="pb-tech" href=${t.url} target="_blank" rel="noopener noreferrer" title=${t.name}>${t.id}<span>${t.name}</span></a>`
+          : html`<span key=${t.id} class="pb-tech" title=${t.name}>${t.id}<span>${t.name}</span></span>`)}</div>` : null}
+      ${confNote ? html`<div class=${"pb-conf c-" + conf}><b>ML confidence ${conf}</b> ${confNote}</div>` : null}
+      ${pb.severity_hint ? html`<div class="pb-hint">${pb.severity_hint}</div>` : null}
+      <div class="pb-progress">
+        <div class="pb-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${pct}><i style=${{width: pct + "%"}}></i></div>
+        <span>${doneSet.size}/${allIds.length} steps</span>
+        <button type="button" class="pb-mini" onClick=${copy}>${copied ? "Copied ✓" : "Copy checklist"}</button>
+        ${doneSet.size ? html`<button type="button" class="pb-mini ghost" onClick=${reset}>Reset</button>` : null}
+      </div>
+    </div>
+
+    ${phases.map((ph, pi) => {
+      const n = ph.steps.filter(st => doneSet.has(st.id)).length;
+      return html`<section key=${pi} class=${"pb-phase" + (n === ph.steps.length && n ? " complete" : "")}>
+        <header><span class="pb-num">${pi + 1}</span><span class="pb-pname">${ph.name}</span><span class="pb-count">${n}/${ph.steps.length}</span></header>
+        <ul>${ph.steps.map(st => {
+          const val = st.field ? pbFmt(pbField(alert, st.field)) : null;
+          return html`<li key=${st.id} class=${doneSet.has(st.id) ? "done" : ""}>
+            <label><input type="checkbox" checked=${doneSet.has(st.id)} onChange=${()=>toggle(st.id)}/>
+              <span class="pb-text">${st.text}
+                ${st.field ? html`<span class="pb-field"><code>${st.field}</code>${val != null ? html` = <b title=${val}>${val}</b>` : html` <em>not in this alert</em>`}</span>` : null}
+              </span></label></li>`; })}</ul>
+      </section>`; })}
+
+    ${(pb.escalate_when || []).length || (pb.benign_when || []).length ? html`<div class="pb-crit">
+      ${(pb.escalate_when || []).length ? html`<div class="pb-box esc"><h5>Escalate to Tier 2 when</h5><ul>${pb.escalate_when.map((t,i)=>html`<li key=${i}>${t}</li>`)}</ul></div>` : null}
+      ${(pb.benign_when || []).length ? html`<div class="pb-box ben"><h5>Likely benign when</h5><ul>${pb.benign_when.map((t,i)=>html`<li key=${i}>${t}</li>`)}</ul></div>` : null}
+    </div>` : null}
+
+    ${pb.verdict_guide ? html`<details class="pb-more"><summary>Which verdict should I record?</summary>
+      <dl class="pb-verdicts">${Object.entries(pb.verdict_guide).map(([k, t]) => html`<${React.Fragment} key=${k}>
+        <dt>${VERDICT_LABEL[k] || k}</dt><dd>${t}</dd><//>`)}</dl></details>` : null}
+
+    ${(pb.references || []).length ? html`<details class="pb-more"><summary>Sources (${pb.references.length})</summary>
+      <ul class="pb-refs">${pb.references.map((r, i) => html`<li key=${i}>${safeUrl(r.url)
+        ? html`<a href=${r.url} target="_blank" rel="noopener noreferrer">${r.title}</a>` : r.title}</li>`)}</ul></details>` : null}
+
+    <p class="pb-foot">Guidance only; nothing here runs automatically. Checklist progress is saved in this browser.</p>
+  </div>`;
 }
 
 /* ── domain logic: map a pipeline alert to a FortiSOAR-style record ── */
@@ -370,13 +554,19 @@ function scoped(alerts, scope){
   return scope === "me" ? alerts.filter(a => a.assigned_id === currentActor()) : alerts;
 }
 
-function SeverityPie({alerts}){
+function SeverityPie({alerts, totals}){
   const [scope, setScope] = useState("all");
+  // Every alert, whatever its status. "All" uses the server's totals (the whole alert file, suppressed
+  // included) so the chart matches the "All alerts" card without loading every row; the server cannot
+  // split those by analyst, so "Me" counts the loaded alerts only.
+  const serverCounts = totals && totals.by_severity;
+  const fromServer = scope === "all" && !!serverCounts;
   const bySeverity = useMemo(()=>{
+    if (fromServer) return serverCounts;
     const c = {};
-    for (const a of scoped(alerts, scope)) if (a.is_open && !a.suppressed) c[a.severity] = (c[a.severity]||0) + 1;
+    for (const a of scoped(alerts, scope)) c[a.severity] = (c[a.severity]||0) + 1;
     return c;
-  }, [alerts, scope]);
+  }, [alerts, scope, fromServer, serverCounts]);
   const parts = SEV_ORDER.map(k=>({k, c:SEV_COLOR[k], v:bySeverity[k]||0})).filter(p=>p.v);
   const total = parts.reduce((s,p)=>s+p.v,0);
   const cx=160, cy=160, r=125;
@@ -396,67 +586,70 @@ function SeverityPie({alerts}){
     a0 = a1;
   }
   return html`<div class="widget">
-    <div class="w-head">Open alerts by severity</div>
+    <div class="w-head">Alerts by severity</div>
     <${AssignedTo} scope=${scope} setScope=${setScope}/>
     <div class="w-body">
-      <svg viewBox="0 0 320 320" width="300" height="300" role="img" aria-label=${`Open alerts by severity: ${total} total`}>
+      <svg viewBox="0 0 320 320" width="300" height="300" role="img" aria-label=${`Alerts by severity: ${total} total`}>
         ${total ? [...slices, ...labels] : html`<circle cx="160" cy="160" r="125" fill="#262b3d"/>`}
         <circle cx="160" cy="160" r="63" fill="#18293a"/>
         <text x="160" y="156" textAnchor="middle" fill="#f4f9fc" fontSize="28" fontWeight="700">${total}</text>
-        <text x="160" y="176" textAnchor="middle" fill="#a7bbce" fontSize="11">Open alerts</text>
+        <text x="160" y="176" textAnchor="middle" fill="#a7bbce" fontSize="11">Alerts</text>
       </svg>
     </div>
     <div class="w-legend">
       ${parts.map(p=>html`<span key=${p.k} class="li"><span class="sw" style=${{background:p.c}}/>${p.k} (${p.v})</span>`)}
-      ${parts.length ? null : html`<span class="li">No open alerts${scope==="me" ? " assigned to you" : ""}</span>`}
+      ${parts.length ? null : html`<span class="li">No alerts${scope==="me" ? " assigned to you" : ""}</span>`}
     </div>
+    ${scope==="me" ? html`<div class="w-legend"><span class="li">Me: counts loaded alerts only</span></div>` : null}
   </div>`;
 }
 
-function TypeBars({alerts}){
+function TypeBars({alerts, totals}){
   const [scope, setScope] = useState("all");
+  // Every alert, whatever its status, like the severity chart. "All" sums the server's per-rule totals
+  // (the whole alert file) into types; the server cannot split those by analyst or status, so "Me"
+  // counts the loaded alerts only.
+  const serverCounts = totals && totals.by_rule;
+  const fromServer = scope === "all" && !!serverCounts;
   const entries = useMemo(()=>{
     const types = {};
-    // Same population as the severity chart: every open (Open/Acknowledged/Investigating/Escalated),
-    // unsuppressed alert. "Open" = not yet picked up; everything else open counts as in progress.
-    for (const a of scoped(alerts, scope)){
-      if (!a.is_open || a.suppressed) continue;
-      const t = types[a.type] ??= {open:0, inv:0};
-      if (a.status === "Open") t.open++;
-      else t.inv++;
-    }
-    return Object.entries(types).sort((x,y)=>(y[1].open+y[1].inv)-(x[1].open+x[1].inv));
-  }, [alerts, scope]);
-  const w = 640, h = 300, padL = 170, padB = 28, padT = 10, bw = 13, gap = 3;
-  const max = Math.max(...entries.flatMap(([,v])=>[v.open,v.inv]), 1);
-  const xmax = Math.max(Math.ceil(max*1.15), 4);
-  const X = v => padL + v/xmax*(w-padL-24);
-  const ticks = Math.min(xmax, 11);
+    if (fromServer) for (const [rule, n] of Object.entries(serverCounts)) types[alertType(rule)] = (types[alertType(rule)]||0) + n;
+    else for (const a of scoped(alerts, scope)) types[a.type] = (types[a.type]||0) + 1;
+    return Object.entries(types).filter(([,n])=>n>0).sort((x,y)=>y[1]-x[1]);
+  }, [alerts, scope, fromServer, serverCounts]);
+  const total = entries.reduce((s,[,n])=>s+n, 0);
+  const w = 640, h = 300, padL = 170, padR = 56, padB = 28, padT = 10, bw = 22;
+  const max = Math.max(...entries.map(([,n])=>n), 1);
+  const xmax = Math.max(Math.ceil(max*1.1), 4);
+  const X = v => padL + v/xmax*(w-padL-padR);
+  const ticks = Math.min(xmax, 8);
   const rowH = Math.min((h-padT-padB)/Math.max(entries.length,1), 56);
   return html`<div class="widget">
     <div class="w-head">Alerts by type</div>
     <${AssignedTo} scope=${scope} setScope=${setScope}/>
     <div class="w-body">
-      <svg viewBox=${`0 0 ${w} ${h}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Open and in-progress alerts by detection type">
+      <svg viewBox=${`0 0 ${w} ${h}`} width="100%" height="100%" preserveAspectRatio="xMidYMid meet" role="img"
+        aria-label=${`Alerts by detection type: ${total} total`}>
         ${Array.from({length:ticks+1}, (_,i)=>{
           const v = Math.round(i*xmax/ticks), gx = X(v);
           return html`<g key=${i}><line x1=${gx} x2=${gx} y1=${padT} y2=${h-padB} class="gridline"/>
             <text x=${gx} y=${h-10} textAnchor="middle" class="axis">${v}</text></g>`;
         })}
-        ${entries.map(([name,v],i)=>{
-          const cy = padT + rowH*i + rowH/2;
+        ${entries.map(([name,n],i)=>{
+          const cy = padT + rowH*i + rowH/2, x1 = Math.max(X(n), padL+2);
           return html`<g key=${name}>
             <text x=${padL-10} y=${cy+4} textAnchor="end" fill="#e7eaf2" fontSize="12" fontWeight="600">${name}</text>
-            ${v.open ? html`<rect x=${padL} y=${cy-bw-gap/2} width=${Math.max(X(v.open)-padL,2)} height=${bw} fill=${COLORS.blue}/>` : null}
-            ${v.inv  ? html`<rect x=${padL} y=${cy+gap/2} width=${Math.max(X(v.inv)-padL,2)} height=${bw} fill=${COLORS.orange}/>` : null}
+            <rect x=${padL} y=${cy-bw/2} width=${x1-padL} height=${bw} fill=${COLORS.blue}/>
+            <text x=${x1+6} y=${cy+4} fill="#e7eaf2" fontSize="12">${n}</text>
           </g>`;
         })}
       </svg>
     </div>
     <div class="w-legend">
-      <span class="li"><span class="sw" style=${{background:COLORS.blue}}/>Open</span>
-      <span class="li"><span class="sw" style=${{background:COLORS.orange}}/>In progress</span>
+      ${entries.length ? html`<span class="li"><span class="sw" style=${{background:COLORS.blue}}/>Alerts (${total})</span>`
+                       : html`<span class="li">No alerts${scope==="me" ? " assigned to you" : ""}</span>`}
     </div>
+    ${scope==="me" ? html`<div class="w-legend"><span class="li">Me: counts loaded alerts only</span></div>` : null}
   </div>`;
 }
 
@@ -489,6 +682,10 @@ function MlTab({alert, model}){
   return html`<${React.Fragment}>
     ${d.demo ? html`<div class="nag">Demo mode: these scores are synthetic so the layout can be checked. They do not come from a model.</div>` : null}
     ${anyMl ? null : html`<div class="nag">This alert carries no ML scores (rule-based detection, or Path B had no 20-query window for it).</div>`}
+    ${d.ml_window_summary ? html`<div class="nag info">Window alert: the scores below are from the ${d.ml_window_summary.basis}
+      (<code>${d.ml_window_summary.top_domain || "—"}</code> at ${d.ml_window_summary.top_query_time || "—"}).
+      ${(d.ml_window_summary.queries_scored||0).toLocaleString()} queries in the window were scored;
+      ${(d.ml_window_summary.flagged_by_fusion||0).toLocaleString()} flagged by fusion; mean threat score ${d.ml_window_summary.mean_threat_score}.</div>` : null}
     <div class="kv"><span class="k">ML confidence</span><span class="v"><span class=${"chip conf-" + String(conf).toUpperCase()}>${conf}</span></span></div>
     <div class="kv"><span class="k">Fused label</span><span class="v">${d.ml_combined_label ?? "—"}</span></div>
     <${ScoreBar} label="Path A (Random Forest)" value=${num(d.ml_score_A)} threshold=${typeof thrA === "number" ? thrA : null}
@@ -535,20 +732,14 @@ function RelatedTab({alert, onOpen}){
   <//>`;
 }
 
-function Drawer({alert, analysts, model, onClose, onAction, onOpen, onSuppress, bump, error, busy}){
+function Drawer({alert, analysts, model, onClose, onAction, onOpen, onSuppress, error, busy}){
   const [tab, setTab] = useState("overview");
   const [note, setNote] = useState("");
-  const [audit, setAudit] = useState([]);
   const [verdict, setVerdict] = useState("");
   const [vReason, setVReason] = useState("");
   // reset the view only when a different alert is opened, not after each action
   useEffect(()=>{ setTab("overview"); setNote(""); setVReason(""); }, [alert?.fp]);
   useEffect(()=>{ setVerdict(alert?.mgmt?.verdict || ""); }, [alert?.fp, alert?.mgmt?.verdict]);
-  useEffect(()=>{
-    if (!alert) return;
-    apiGET(`/api/audit?alert_fp=${encodeURIComponent(alert.fp)}&limit=50`)
-      .then(r=>setAudit(r.records||[])).catch(()=>{});
-  }, [alert?.fp, bump]);
   if (!alert) return null;
 
   const rows = [
@@ -573,16 +764,9 @@ function Drawer({alert, analysts, model, onClose, onAction, onOpen, onSuppress, 
     ["Created On", alert.cdate],
     ["Description", alert.description || "—"],
   ];
-  const TABS = [["overview","Overview"],["invest","Investigation"],["ml","ML"],["related","Related"],
-                ["playbook","Playbook"],["details","Details"],["audit","Audit"]];
+  const TABS = [["overview","Overview"],["ml","ML"],["related","Related"],
+                ["playbook","Playbook"],["details","Details"]];
 
-  async function submitNote(){
-    if (!note.trim()) return;
-    try { await onAction("notes", {text: note.trim()}); setNote(""); }
-    catch(e){ /* surfaced via error prop */ }
-  }
-
-  const nextOpts = TRANSITIONS[alert.status] || [];
   return html`<div class="drawer">
     <div class="d-head">⚠ Alert #${alert.id}
       <span class="x" onClick=${onClose}>✕</span></div>
@@ -595,71 +779,9 @@ function Drawer({alert, analysts, model, onClose, onAction, onOpen, onSuppress, 
       ${error ? html`<div class="nag"><b>Last action failed:</b> ${error}</div>` : null}
       ${tab==="overview" ? rows.map(([k,v])=>html`<div key=${k} class="kv"><span class="k">${k}</span><span class="v">${v}</span></div>`) : null}
 
-      ${tab==="invest" ? html`<${React.Fragment}>
-        <div class="field"><label>Status (current: ${alert.status})</label>
-          <select value=${alert.status} onChange=${e=>onAction("status", {status:e.target.value}).catch(()=>{})}>
-            <option value=${alert.status}>${alert.status} (no change)</option>
-            ${nextOpts.map(s=>html`<option key=${s} value=${s}>${s==="Open" && (alert.status==="Resolved"||alert.status==="Closed") ? "Reopen → Open" : s}</option>`)}
-          </select>
-        </div>
-        <div class="field"><label>Assigned to</label>
-          <select value=${alert.mgmt?.assigned_to||""} onChange=${e=>onAction("assign",{analyst_id:e.target.value||null}).catch(()=>{})}>
-            <option value="">— Unassigned —</option>
-            ${analysts.map(a=>html`<option key=${a.id} value=${a.id}>${a.name} (${a.role})</option>`)}
-          </select>
-        </div>
-        <div style=${{display:"flex", gap:8, flexWrap:"wrap"}}>
-          <button class="btn" style=${{background:"#2f6fb2"}} disabled=${busy || alert.mgmt?.acknowledged_at}
-            onClick=${()=>onAction("acknowledge").catch(()=>{})}>${alert.mgmt?.acknowledged_at?"✓ Acknowledged":"Acknowledge"}</button>
-          <button class="btn btn-dng" disabled=${busy || alert.status==="Closed"} onClick=${()=>onAction("escalate").catch(()=>{})}>Escalate</button>
-          <button class="btn" style=${{background:"#4caf50"}} disabled=${busy || !canTransition(alert.status,"Resolved")}
-            onClick=${()=>onAction("status",{status:"Resolved"}).catch(()=>{})}>Mark Resolved</button>
-          <button class="btn btn-sec" disabled=${busy || !canTransition(alert.status,"Closed")}
-            onClick=${()=>onAction("status",{status:"Closed"}).catch(()=>{})}>Close</button>
-          ${(alert.status==="Resolved"||alert.status==="Closed") ?
-            html`<button class="btn btn-sec" disabled=${busy} onClick=${()=>onAction("status",{status:"Open"}).catch(()=>{})}>Reopen</button>` : null}
-        </div>
-        <div class="field"><label>Verdict (exported as a training label)</label>
-          <div style=${{display:"flex", gap:6, flexWrap:"wrap"}}>
-            <select value=${verdict} onChange=${e=>setVerdict(e.target.value)} style=${{flex:"1 1 180px"}}>
-              <option value="">— choose —</option>
-              ${VERDICTS.map(([v,l])=>html`<option key=${v} value=${v}>${l}</option>`)}
-            </select>
-            <input type="text" placeholder="Reason (optional)" value=${vReason} onInput=${e=>setVReason(e.target.value)} style=${{flex:"2 1 180px"}}/>
-            <button class="btn" disabled=${busy || !verdict} onClick=${()=>onAction("verdict",{verdict, reason:vReason}).then(()=>setVReason("")).catch(()=>{})}>Save verdict</button>
-            ${alert.mgmt?.verdict ? html`<button class="btn btn-sec" disabled=${busy}
-              title="Withdraw this verdict. The alert is removed from the training export."
-              onClick=${()=>{ if (window.confirm("Clear this verdict? The alert will be removed from the training export."))
-                onAction("clearverdict",{reason:vReason||undefined}).then(()=>{ setVerdict(""); setVReason(""); }).catch(()=>{}); }}>Clear verdict</button>` : null}
-          </div>
-          ${alert.mgmt?.verdict ? html`<div class="dim small">Current: ${VERDICT_LABEL[alert.mgmt.verdict] || alert.mgmt.verdict} by ${alert.mgmt.verdict_by || "—"} · ${fmtDate(alert.mgmt.verdict_at)}</div>` : null}
-        </div>
-        <div class="field"><label>Known false positive?</label>
-          <div style=${{display:"flex", gap:6, flexWrap:"wrap"}}>
-            <button class="btn btn-sec" disabled=${!alert.domain || !!alert.suppressed || actorTier(analysts) < 2} onClick=${()=>onSuppress(alert, "domain")}>Suppress domain…</button>
-            <button class="btn btn-sec" disabled=${!alert.client || !!alert.suppressed || actorTier(analysts) < 2} onClick=${()=>onSuppress(alert, "client_ip")}>Suppress client IP…</button>
-          </div>
-          <div class="dim small">Hides matching alerts in this UI only; the detection rules still fire and still export.
-            ${actorTier(analysts) < 2 ? " Suppression needs Tier 2+ (a shared resolver IP can hide an infected host)." : ""}</div>
-        </div>
-        <div class="field"><label>Add investigation note</label>
-          <textarea value=${note} onInput=${e=>setNote(e.target.value)} placeholder="Observations, evidence, false-positive reasoning, threat-intel findings…"/>
-          <div><button class="btn add" disabled=${!note.trim()} onClick=${submitNote}>Add note</button></div>
-        </div>
-        <div class="note-list">
-          ${((alert.mgmt?.notes)||[]).slice().reverse().map(n=>html`<div class="note" key=${n.id}>
-            <div class="meta"><b>${n.author}</b> · ${fmtDate(n.ts)}</div>
-            <div class="txt">${n.text}</div></div>`)}
-          ${(!alert.mgmt?.notes?.length) ? html`<div class="nag">No notes yet.</div>` : null}
-        </div>
-      <//>` : null}
-
       ${tab==="ml" ? html`<${MlTab} alert=${alert} model=${model}/>` : null}
       ${tab==="related" ? html`<${RelatedTab} alert=${alert} onOpen=${onOpen}/>` : null}
-      ${tab==="playbook" ? html`<${React.Fragment}>
-        <div class="nag info">Suggested triage steps for this alert type and ML confidence. Guidance only; nothing here runs automatically.</div>
-        <ol class="playbook">${playbookFor(alert).map((s,i)=>html`<li key=${i}>${s}</li>`)}</ol>
-      <//>` : null}
+      ${tab==="playbook" ? html`<${PlaybookTab} alert=${alert}/>` : null}
 
       ${tab==="details" ? html`<${React.Fragment}>
         <div class="nag">Fields below come straight from the pipeline's <code>details</code> dict. "—" means the pipeline did not emit that field (demo mode or non-ML rule).</div>
@@ -672,16 +794,6 @@ function Drawer({alert, analysts, model, onClose, onAction, onOpen, onSuppress, 
         </div>
       <//>` : null}
 
-      ${tab==="audit" ? html`<${React.Fragment}>
-        <div class="nag"><b>Actor is not authenticated</b> in this phase. The server records actors as reported by the client.</div>
-        ${audit.length ? audit.map(e=>html`<div class="audit-row" key=${e.event_id}>
-          <span class="t">${fmtDate(e.timestamp)}</span>
-          <span class="a"><b>${e.action}</b> by <i>${e.actor}</i>${e.old_value||e.new_value?":":""}
-            ${e.old_value!==null && e.old_value!==undefined ? " "+JSON.stringify(e.old_value) : ""}
-            ${e.new_value!==null && e.new_value!==undefined ? " → "+JSON.stringify(e.new_value) : ""}</span>
-          ${e.note ? html`<span class="n">${e.note}</span>` : null}
-        </div>`) : html`<div class="nag">No audit events for this alert yet.</div>`}
-      <//>` : null}
     </div>
   </div>`;
 }
@@ -793,7 +905,6 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkResult, setBulkResult] = useState(null);
   const [drawerErr, setDrawerErr] = useState("");
-  const [drawerBump, setDrawerBump] = useState(0);
 
   // close row menu on outside click or Escape
   useEffect(()=>{
@@ -813,13 +924,23 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
   }, [refresh]);
 
   const suppressedCount = useMemo(()=>alerts.filter(a=>a.suppressed).length, [alerts]);
+  // Options for the Severity and Type dropdowns: values present in the loaded alerts, with counts.
+  const filterOptions = useMemo(()=>{
+    const count = k => alerts.reduce((m,a)=>m.set(a[k], (m.get(a[k])||0)+1), new Map());
+    const sev = count("severity"), typ = count("type");
+    return {
+      severity: [...SEV_ORDER].reverse().filter(v=>sev.has(v)).map(v=>[v, sev.get(v)]),
+      type: [...typ.entries()].sort((x,y)=>y[1]-x[1]),
+    };
+  }, [alerts]);
   const list = useMemo(()=>{
     let l = alerts.filter(a =>
       (showSuppressed || !a.suppressed) &&
       (assignment !== "mine" || a.assigned_id === actorId) &&
       (assignment !== "unassigned" || !a.assigned_id) &&
       (!openOnly || a.is_open) &&
-      Object.entries(filters).every(([k,q]) => !q || String(a[k]).toLowerCase().includes(q)));
+      Object.entries(filters).every(([k,q]) => !q || (EXACT_FILTERS.has(k)
+        ? String(a[k]).toLowerCase() === q : String(a[k]).toLowerCase().includes(q))));
     const val = (a, k) => k === "severity" ? (SEV_RANK[a.severity] || 0) : a[k];
     l.sort((a,b)=>{
       const x = val(a, sort.key), y = val(b, sort.key);
@@ -857,7 +978,6 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
     setDrawerErr("");
     try {
       await doAction(detailObj.fp, action, payload);
-      setDrawerBump(x=>x+1);
     } catch(e){
       setDrawerErr(e.message || "Action failed");
       throw e;
@@ -884,25 +1004,11 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
   return html`<${React.Fragment}>
     <div class="gridbar">
       <span class="items">${list.length} Item${list.length === 1 ? "" : "s"}</span>
-      <div ref=${tpRef}></div>
+      <div class="time-filter"><span class="time-filter-label">Date</span><div ref=${tpRef}></div></div>
       <button class="btn exec" type="button" disabled=${!checked.size} onClick=${()=>setBulkOpen(true)}>⚙ Execute ▾</button>
       ${checked.size ? html`<span class="selinfo">${checked.size} selected</span>` : null}
-      <label class="tgl">Assignment
-        <select class="colq" value=${assignment} onChange=${e=>{ setAssignment(e.target.value); setPage(1); }}>
-          <option value="">Anyone</option>
-          <option value="mine">Assigned to me</option>
-          <option value="unassigned">Unassigned</option>
-        </select>
-      </label>
       <label class="tgl"><input type="checkbox" checked=${openOnly} onChange=${e=>{ setOpenOnly(e.target.checked); setPage(1); }}/> Open only</label>
       <label class="tgl"><input type="checkbox" checked=${showSuppressed} onChange=${e=>{ setShowSuppressed(e.target.checked); setPage(1); }}/> Show suppressed (${suppressedCount})</label>
-      <div class="rtools">
-        <span style=${{color:"var(--muted)", fontSize:"11.5px"}}>Actor:</span>
-        <select class="colq" style=${{width:"auto", minWidth:120}} aria-label="Acting analyst" value=${actorId}
-          onChange=${e=>{ setActor(e.target.value); setActorId(e.target.value); setPage(1); refresh(); }}>
-          ${analysts.map(a=>html`<option key=${a.id} value=${a.id}>${a.name}</option>`)}
-        </select>
-      </div>
     </div>
 
     <div class="tbl-wrap">
@@ -917,8 +1023,14 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
           </tr>
           <tr class="filters">
             <th></th>
-            ${COLUMNS.map(([k])=>html`<th key=${k}><input class="colq" placeholder="Search"
-              value=${filters[k]||""} onInput=${e=>setFilter(k, e.target.value)}/></th>`)}
+            ${COLUMNS.map(([k,label])=>html`<th key=${k}>${EXACT_FILTERS.has(k)
+              ? html`<select class="colq" aria-label=${"Filter by " + label} value=${filters[k]||""}
+                  onChange=${e=>setFilter(k, e.target.value)}>
+                  <option value="">All</option>
+                  ${filterOptions[k].map(([v,n])=>html`<option key=${v} value=${String(v).toLowerCase()}>${v} (${n})</option>`)}
+                </select>`
+              : html`<input class="colq" placeholder="Search"
+                  value=${filters[k]||""} onInput=${e=>setFilter(k, e.target.value)}/>`}</th>`)}
             <th></th>
           </tr>
         </thead>
@@ -929,13 +1041,11 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
             <td class="num" title=${"Fingerprint " + (a.fp || "—")}>${a.id}</td>
             <td class="num">${a.weight}</td>
             <td><${Chip} val=${a.severity} cls=${"sev-"+a.severity}/></td>
-            <td><span class="assg">${a.assigned}</span></td>
             <td class="name-cell" title=${a.name}>${a.name}</td>
             <td>${a.source}</td>
             <td>${a.type}</td>
-            <td><${Chip} val=${a.status} cls=${(a.persisted?"persisted ":"derived ")+"st-"+a.status}/></td>
+            <td><${Chip} val=${a.status} cls=${(a.persisted?"persisted ":"derived ")+"st-"+a.status}/>${a.suppressed ? html` <span class="chip no" title=${a.suppressed}>suppressed</span>` : null}</td>
             <td><${Chip} val=${a.escalated} cls=${a.escalated==="Yes"?"yes":"no"}/></td>
-            <td>${a.verdict}${a.suppressed ? html` <span class="chip no" title=${a.suppressed}>suppressed</span>` : null}</td>
             <td class="num">${a.adate}</td>
             <td><${SlaChip} v=${a.ack}/></td>
             <td><${SlaChip} v=${a.resp}/></td>
@@ -987,13 +1097,13 @@ function AlertsGrid({alerts, analysts, model, doAction, refresh, busy}){
       </div></div>` : null}
 
     ${supReq ? html`<${SuppressModal} req=${supReq} onClose=${()=>setSupReq(null)}
-      onDone=${()=>{ setSupReq(null); setDrawerBump(x=>x+1); refresh(); }}/>` : null}
+      onDone=${()=>{ setSupReq(null); refresh(); }}/>` : null}
 
     <${Drawer} alert=${detailObj} analysts=${analysts} model=${model}
       onClose=${()=>{ setDetail(null); setDrawerErr(""); }}
       onOpen=${fp=>{ setDetail(fp); setDrawerErr(""); }}
       onSuppress=${(alert, field)=>setSupReq({alert, field})}
-      onAction=${onDrawerAction} bump=${drawerBump} error=${drawerErr} busy=${busy}/>
+      onAction=${onDrawerAction} error=${drawerErr} busy=${busy}/>
   <//>`;
 }
 
@@ -1018,9 +1128,21 @@ function App(){
   const [allFeed, setAllFeed] = useState(null);
   const [loadingAll, setLoadingAll] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const refreshAlerts = useCallback(()=>{ setAllFeed(null); refresh(); }, [refresh]);
+  // Load the complete alert set automatically (not only the newest 150 in /api/state), so the table,
+  // its filters and the charts cover every alert. Reloaded whenever the server state changes (new
+  // pipeline run, an analyst action, mode or time-range change); the previous set stays on screen
+  // until the new one arrives instead of falling back to 150.
+  const loadedKey = useRef(null);
+  const refreshAlerts = useCallback(()=>{ loadedKey.current = null; refresh(); }, [refresh]);
 
-  useEffect(()=>{ setAllFeed(null); setLoadError(""); }, [state?.totals?.generated, state?.mode, rangeSelection]);
+  useEffect(()=>{ setAllFeed(null); setLoadError(""); loadedKey.current = null; }, [state?.mode, rangeSelection]);
+
+  const stateKey = state ? `${state.version}|${state.mode}|${rangeSelection}` : null;
+  useEffect(()=>{
+    if (!stateKey || loadingAll || loadedKey.current === stateKey) return;
+    loadedKey.current = stateKey;      // one attempt per state; a failure leaves the retry button
+    loadAllAlerts();
+  }, [stateKey, loadingAll]);
 
   async function loadAllAlerts(){
     if (!state || loadingAll) return;
@@ -1096,19 +1218,19 @@ function App(){
       <span class=${"alerts-status"+(status.error?" bad":"")} role="status" aria-live="polite">${stateMessage}
         ${status.error ? html`<button class="btn" type="button" onClick=${refresh}>Retry</button>` : null}</span></div>
     <div class="wb-stats" aria-label="Alert feed summary">
-      <div class="wb-stat"><span>All alerts</span><strong>${state.totals?.alerts || 0}</strong><small>${allFeed ? "Loaded below" : "Load all to browse"}</small></div>
+      <div class="wb-stat"><span>All alerts</span><strong>${state.totals?.alerts || 0}</strong><small>${allFeed ? "Loaded below" : loadingAll ? "Loading all alerts…" : "Newest 150 shown"}</small></div>
       <div class="wb-stat"><span>High / critical</span><strong>${(state.totals?.by_severity?.High || 0)+(state.totals?.by_severity?.Critical || 0)}</strong><small>Across all alerts</small></div>
       <div class="wb-stat"><span>Open workflow</span><strong>${alerts.filter(a=>a.is_open).length}</strong><small>Not closed or resolved</small></div>
     </div>
     <div class="wb-data-bar">
       <span>${allFeed ? `Browsing ${alerts.length} alerts` : `Showing ${alerts.length} of ${state.feed_matched || 0} matching alerts`}</span>
-      ${!allFeed ? html`<button class="btn" type="button" disabled=${loadingAll} onClick=${loadAllAlerts}>${loadingAll ? "Loading…" : "Load all alerts"}</button>` : null}
+      ${!allFeed ? html`<button class="btn" type="button" disabled=${loadingAll} onClick=${loadAllAlerts}>${loadingAll ? "Loading…" : loadError ? "Retry loading all alerts" : "Load all alerts"}</button>` : null}
       <a class="wb-link" href="/events">Open event explorer ↗</a>
       ${loadError ? html`<span role="alert">${loadError}</span>` : null}
     </div>
     <div class="widgets">
-      <${WidgetBoundary} name="Severity chart"><${SeverityPie} alerts=${alerts}/><//>
-      <${WidgetBoundary} name="Type chart"><${TypeBars} alerts=${alerts}/><//>
+      <${WidgetBoundary} name="Severity chart"><${SeverityPie} alerts=${alerts} totals=${state.totals}/><//>
+      <${WidgetBoundary} name="Type chart"><${TypeBars} alerts=${alerts} totals=${state.totals}/><//>
     </div>
     <${WidgetBoundary} name="Alert table"><${AlertsGrid} alerts=${alerts} analysts=${analysts} model=${model} doAction=${doAction} refresh=${refreshAlerts} busy=${busyCount>0}/><//>
   <//>`;

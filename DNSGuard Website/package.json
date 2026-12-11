@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "emulators": "bash scripts/emulators.sh",
+    "seed": "GCLOUD_PROJECT=dnsguard-9e0e1 FIREBASE_AUTH_EMULATOR_HOST=127.0.0.1:9099 FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 npm --prefix functions run seed:demo",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "setup:functions": "bash scripts/link-functions-deps.sh"
   },
   "dependencies": {
     "firebase": "^13.4.0",

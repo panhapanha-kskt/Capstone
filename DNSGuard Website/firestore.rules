@@ -23,6 +23,13 @@ service cloud.firestore {
         ).data.role == 'Owner';
     }
 
+    function isOrgManager(orgId) {
+      return isOrgMember(orgId)
+        && get(
+          /databases/$(database)/documents/organizations/$(orgId)/members/$(request.auth.uid)
+        ).data.role in ['Owner', 'Admin'];
+    }
+
     match /users/{userId} {
       allow read: if signedIn() && request.auth.uid == userId;
       allow create, update, delete: if false;
@@ -55,16 +62,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Demo access tokens (DEMO-...) are shown to the workspace Owner/Admin so
+    // they can link the local SOC capture. Hashes and secrets stay server-only.
     match /activation_keys/{keyId} {
       allow read: if resource.data.orgId is string
-        && isOrgOwner(resource.data.orgId)
-        && !resource.data.keys().hasAny(['key', 'activationKey', 'secret', 'keyHash']);
+        && isOrgManager(resource.data.orgId)
+        && !resource.data.keys().hasAny(['activationKey', 'secret', 'keyHash']);
       allow write: if false;
     }
 
     match /audit_logs/{auditId} {
       allow read: if resource.data.orgId is string
-        && isOrgOwner(resource.data.orgId);
+        && isOrgManager(resource.data.orgId);
       allow write: if false;
     }
 
@@ -88,7 +97,7 @@ service cloud.firestore {
 
     match /invoices/{invoiceId} {
       allow read: if resource.data.orgId is string
-        && isOrgOwner(resource.data.orgId);
+        && isOrgMember(resource.data.orgId);
       allow write: if false;
     }
 
@@ -109,6 +118,10 @@ service cloud.firestore {
     }
 
     match /subscription_operations/{operationId} {
+      allow read, write: if false;
+    }
+
+    match /usernames/{usernameId} {
       allow read, write: if false;
     }
 

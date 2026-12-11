@@ -1,14 +1,14 @@
 {
   "project": "DNS Traffic Anomaly Detection",
   "week": 3,
-  "total_queries": 16088,
-  "suspicious_queries": 8901,
+  "total_queries": 23081,
+  "suspicious_queries": 10184,
   "attack_patterns_detected": {
-    "nxdomain_flood": 6156,
+    "nxdomain_flood": 6165,
     "random_subdomains": 0,
-    "amplification": 85,
+    "amplification": 547,
     "cache_poisoning": 0,
-    "high_entropy": 4038,
-    "encoding_patterns": 5279
+    "high_entropy": 4045,
+    "encoding_patterns": 6181
   }
 }

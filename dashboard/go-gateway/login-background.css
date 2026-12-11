@@ -4,7 +4,7 @@ body.soc-login-page {
   isolation: isolate;
   min-height: 100vh;
   margin: 0;
-  overflow: hidden;
+  overflow-x: hidden;
   background:
     radial-gradient(ellipse 95% 80% at 50% 42%, transparent 38%, #030a1499 100%),
     radial-gradient(ellipse 75% 65% at 78% 5%, #102b3a 0%, transparent 74%),
@@ -30,5 +30,94 @@ body.soc-login-page {
   z-index: 1;
   box-sizing: border-box;
   width: min(466px, calc(100vw - 24px));
-  background: #102136f2;
+  margin: 24px 0;
+  border-color: #52738b;
+  background: linear-gradient(155deg, #142940f7, #0d1d31f5);
+  box-shadow: 0 28px 90px #010915b3, inset 0 1px #a8e5f126;
+  animation: login-card-enter 760ms cubic-bezier(.2,.7,.2,1) both;
+}
+
+.soc-login-page main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(125deg, #c5f7ff0d, transparent 35%);
+}
+
+.soc-login-page h1 { letter-spacing: -.035em; }
+.soc-login-page main > p { color: #c7d9e8; line-height: 1.5; }
+.soc-login-page .login-reveal-word { display: inline-block; white-space: nowrap; }
+.soc-login-page .login-reveal-letter {
+  display: inline-block;
+  white-space: pre;
+  animation: login-letter-enter 650ms cubic-bezier(.22,.8,.24,1) both;
+}
+.soc-login-page .login-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.soc-login-page input:focus-visible,
+.soc-login-page button:focus-visible {
+  outline: 2px solid #9cebf4;
+  outline-offset: 3px;
+}
+
+.soc-login-page input:focus {
+  border-color: #73d9e9;
+  box-shadow: 0 0 0 3px #55c6df24;
+}
+
+.soc-login-page .username-fx { position: relative; }
+.soc-login-page .username-fx input { position: relative; z-index: 1; }
+.soc-login-page .username-echo-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+.soc-login-page .username-echo {
+  position: absolute;
+  top: 50%;
+  color: #a6f2ff;
+  font: inherit;
+  line-height: 1;
+  white-space: pre;
+  text-shadow: 0 0 10px #51d7ed99;
+  transform: translateY(-50%);
+  animation: login-type-echo 420ms ease-out forwards;
+}
+
+@keyframes login-card-enter {
+  from { opacity: 0; transform: translateY(20px) scale(.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes login-letter-enter {
+  from { opacity: 0; filter: blur(5px); transform: translateY(8px); }
+  to { opacity: 1; filter: blur(0); transform: translateY(0); }
+}
+@keyframes login-type-echo {
+  from { opacity: .85; transform: translateY(calc(-50% + 4px)) scale(.92); }
+  to { opacity: 0; transform: translateY(calc(-50% - 6px)) scale(1.08); }
+}
+
+@media (max-width: 520px) {
+  body.soc-login-page { display: block; min-height: 100dvh; }
+  .soc-login-page main { margin: max(12px, env(safe-area-inset-top)) auto max(12px, env(safe-area-inset-bottom)); padding: 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .soc-login-page main,
+  .soc-login-page .login-reveal-letter,
+  .soc-login-page .username-echo { animation: none !important; }
 }

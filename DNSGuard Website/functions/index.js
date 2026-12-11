@@ -3,6 +3,7 @@
 const crypto = require("node:crypto");
 const dns = require("node:dns").promises;
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { setGlobalOptions } = require("firebase-functions/v2");
 const { initializeApp } = require("firebase-admin/app");
 const { getAuth } = require("firebase-admin/auth");
 const { FieldValue, getFirestore } = require("firebase-admin/firestore");
@@ -15,6 +16,10 @@ const {
   hashActivationKey,
   isValidRequestId,
 } = require("./productLogic");
+const { normalizeGmailAddress } = require("./demoLogic");
+
+// Same region the website calls (src/firebase.js) and Firestore uses.
+setGlobalOptions({ region: "asia-southeast1" });
 
 initializeApp();
 const db = getFirestore();
@@ -153,6 +158,11 @@ exports.bootstrapOrganization = onCall(async (request) => {
       return { ok: true, orgId, existing: true };
     }
     throw new HttpsError("permission-denied", "Your saved organization membership is inactive.");
+  }
+
+  // New workspaces are created by registerDemoAccount, which only accepts Gmail.
+  if (!normalizeGmailAddress(user.email)) {
+    throw new HttpsError("permission-denied", "Register with a Gmail address to create a workspace.");
   }
 
   const organizationRef = db.collection("organizations").doc();
@@ -844,3 +854,7 @@ exports.adminListAuditLogs = onCall(async (request) => {
     })),
   };
 });
+
+// Emulator-only demo backend used by the website: Gmail registration, mock
+// checkout, DEMO- access tokens, and organization settings (see demoBackend.js).
+Object.assign(exports, require("./demoBackend"));

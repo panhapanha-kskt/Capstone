@@ -363,3 +363,14 @@
     grid-column: auto;
   }
 }
+
+a.checkout-secondary {
+  display: inline-flex;
+  align-items: center;
+  font: inherit;
+  text-decoration: none;
+}
+
+.checkout-issued-key strong {
+  overflow-wrap: anywhere;
+}

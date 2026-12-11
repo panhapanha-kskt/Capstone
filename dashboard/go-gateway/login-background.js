@@ -39,14 +39,15 @@
     const motion = global.matchMedia("(prefers-reduced-motion: reduce)");
     const nodes = [], edges = [], packets = [], buckets = new Map();
     const lights = [
-      { x: 0.13, y: 0.28, phase: 0, scale: 1.0 },
-      { x: 0.75, y: 0.18, phase: 2.3, scale: 1.2 },
-      { x: 0.64, y: 0.82, phase: 4.4, scale: 0.8 }
+      { x: 0.13, y: 0.28, phase: 0, scale: 1.0, depth: 0.45 },
+      { x: 0.75, y: 0.18, phase: 2.3, scale: 1.2, depth: 1 },
+      { x: 0.64, y: 0.82, phase: 4.4, scale: 0.8, depth: 0.7 }
     ];
     const lightSprite = sprite(256, "rgba(54, 173, 210, 0.62)");
     const nodeSprite = sprite(16, "rgba(103, 223, 241, 0.9)");
     let width = 1, height = 1, ratio = 1, frame = 0, lastTime = 0;
     let elapsed = 0, topologyTime = 0, packetIn = 2.5, resizeTimer = 0;
+    let pointerX = 0, pointerY = 0, parallaxX = 0, parallaxY = 0;
     let destroyed = false;
 
     function resize() {
@@ -119,6 +120,9 @@
 
     function update(dt) {
       elapsed += dt;
+      const easing = Math.min(1, dt * 2.5);
+      parallaxX += (pointerX - parallaxX) * easing;
+      parallaxY += (pointerY - parallaxY) * easing;
       topologyTime += dt;
       for (const node of nodes) {
         node.x += node.vx * dt;
@@ -145,14 +149,26 @@
 
     function draw() {
       ctx.clearRect(0, 0, width, height);
+      // Large, faint arcs give the network a horizon without competing with the form.
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 3; i++) {
+        const spread = 0.42 + i * 0.16;
+        const centerX = width * 0.5 + parallaxX * (4 + i * 3);
+        const centerY = height * 1.08 + parallaxY * (3 + i * 2);
+        ctx.beginPath();
+        ctx.ellipse(centerX, centerY, width * spread, height * (0.27 + i * 0.12), 0, Math.PI, TAU);
+        ctx.strokeStyle = "#5bcce0";
+        ctx.globalAlpha = 0.025 + i * 0.008;
+        ctx.stroke();
+      }
       if (lightSprite) {
         const lightSize = Math.min(540, Math.max(320, width * 0.38));
         for (const light of lights) {
           const t = elapsed / 43 + light.phase;
-          const x = width * light.x + Math.sin(t) * 65;
-          const y = height * light.y + Math.cos(t * 0.8) * 45;
+          const x = width * light.x + Math.sin(t) * 65 + parallaxX * 18 * light.depth;
+          const y = height * light.y + Math.cos(t * 0.8) * 45 + parallaxY * 18 * light.depth;
           const size = lightSize * light.scale;
-          ctx.globalAlpha = 0.12 + Math.sin(t * 0.7) * 0.018;
+          ctx.globalAlpha = 0.14 + Math.sin(t * 0.7) * 0.018;
           ctx.drawImage(lightSprite, Math.round(x - size / 2), Math.round(y - size / 2), size, size);
         }
       }
@@ -164,14 +180,18 @@
         const fade = Math.max(0, 1 - Math.hypot(dx, dy) / maxDistance);
         if (!fade) continue;
         ctx.globalAlpha = CONFIG.lineOpacity * fade * Math.min(edge.a.depth, edge.b.depth);
-        ctx.beginPath(); ctx.moveTo(edge.a.x, edge.a.y);
-        ctx.lineTo(edge.b.x, edge.b.y); ctx.stroke();
+        const depth = Math.min(edge.a.depth, edge.b.depth);
+        const offsetX = parallaxX * 7 * depth, offsetY = parallaxY * 7 * depth;
+        ctx.beginPath(); ctx.moveTo(edge.a.x + offsetX, edge.a.y + offsetY);
+        ctx.lineTo(edge.b.x + offsetX, edge.b.y + offsetY); ctx.stroke();
       }
       ctx.fillStyle = "#8adce9";
       for (const node of nodes) {
         ctx.globalAlpha = CONFIG.nodeOpacity * node.depth;
-        if (nodeSprite) ctx.drawImage(nodeSprite, Math.round(node.x - 8), Math.round(node.y - 8), 16, 16);
-        ctx.beginPath(); ctx.arc(node.x, node.y, node.radius, 0, TAU); ctx.fill();
+        const x = node.x + parallaxX * 7 * node.depth;
+        const y = node.y + parallaxY * 7 * node.depth;
+        if (nodeSprite) ctx.drawImage(nodeSprite, Math.round(x - 8), Math.round(y - 8), 16, 16);
+        ctx.beginPath(); ctx.arc(x, y, node.radius, 0, TAU); ctx.fill();
       }
       ctx.fillStyle = "#9cebf4";
       for (const packet of packets) {
@@ -213,12 +233,18 @@
       global.clearTimeout(resizeTimer);
       resizeTimer = global.setTimeout(resize, 100);
     }
+    function onPointerMove(event) {
+      if (event.pointerType && event.pointerType !== "mouse") return;
+      pointerX = event.clientX / Math.max(1, width) * 2 - 1;
+      pointerY = event.clientY / Math.max(1, height) * 2 - 1;
+    }
     function destroy() {
       if (destroyed) return;
       destroyed = true;
       stop();
       global.clearTimeout(resizeTimer);
       global.removeEventListener("resize", onResize);
+      global.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("visibilitychange", onVisibility);
       motion.removeEventListener("change", onMotion);
       global.removeEventListener("pagehide", onPageHide);
@@ -230,6 +256,7 @@
     const api = { destroy };
     active = api;
     global.addEventListener("resize", onResize);
+    global.addEventListener("pointermove", onPointerMove, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
     motion.addEventListener("change", onMotion);
     global.addEventListener("pagehide", onPageHide);
@@ -239,6 +266,70 @@
     return api;
   }
 
+  function initLoginMotion() {
+    const reducedMotion = global.matchMedia("(prefers-reduced-motion: reduce)");
+    if (reducedMotion.matches) return;
+
+    document.querySelectorAll("[data-login-reveal]").forEach((element) => {
+      const label = element.textContent;
+      const accessibleText = document.createElement("span");
+      accessibleText.className = "login-sr-only";
+      accessibleText.textContent = label;
+      element.textContent = "";
+      element.appendChild(accessibleText);
+      const visual = document.createElement("span");
+      visual.setAttribute("aria-hidden", "true");
+      let index = 0;
+      for (const token of label.match(/\S+|\s+/g) || []) {
+        if (/^\s+$/.test(token)) { visual.appendChild(document.createTextNode(token)); continue; }
+        const word = document.createElement("span");
+        word.className = "login-reveal-word";
+        const characters = typeof Intl.Segmenter === "function"
+          ? Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(token), part => part.segment)
+          : Array.from(token);
+        for (const character of characters) {
+          const span = document.createElement("span");
+          span.className = "login-reveal-letter";
+          span.style.animationDelay = `${180 + index++ * (element.tagName === "H1" ? 36 : 15)}ms`;
+          span.textContent = character;
+          word.appendChild(span);
+        }
+        visual.appendChild(word);
+      }
+      element.appendChild(visual);
+    });
+
+    const input = document.getElementById("username");
+    const layer = document.querySelector(".username-echo-layer");
+    if (!input || !layer) return;
+    const measure = document.createElement("canvas").getContext("2d");
+    if (!measure) return;
+    input.addEventListener("input", (event) => {
+      if (reducedMotion.matches || event.isComposing || event.inputType !== "insertText" ||
+          !event.data || Array.from(event.data).length !== 1) return;
+      const caret = input.selectionStart;
+      if (caret === null) return;
+      const character = event.data;
+      const prefix = input.value.slice(0, caret - character.length);
+      const style = global.getComputedStyle(input);
+      measure.font = style.font;
+      const spacing = parseFloat(style.letterSpacing) || 0;
+      const x = input.offsetLeft + parseFloat(style.borderLeftWidth) +
+        parseFloat(style.paddingLeft) + measure.measureText(prefix).width +
+        Array.from(prefix).length * spacing - input.scrollLeft;
+      const echo = document.createElement("span");
+      echo.className = "username-echo";
+      echo.textContent = character;
+      echo.style.font = style.font;
+      echo.style.left = `${x}px`;
+      echo.style.top = `${input.offsetTop + input.offsetHeight / 2}px`;
+      layer.appendChild(echo);
+      echo.addEventListener("animationend", () => echo.remove(), { once: true });
+      global.setTimeout(() => echo.remove(), 500);
+    });
+  }
+
   global.SOCAmbientBG = { init, destroy() { if (active) active.destroy(); } };
+  initLoginMotion();
   init();
 })(window);

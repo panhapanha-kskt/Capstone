@@ -33,4 +33,10 @@ On a new checkout, run `python3 dashboard/go-gateway/provision-users.py`, create
 After upgrading a running SOC, use `bash scripts/soc.sh restart detector`. The separate
 `run-local.sh` starts demo mode and should not run alongside the live SOC.
 
+## DNSGuard customer website
+
+`--customer-portal` (set in `config/soc.yaml`) lets the local DNSGuard website call five workspace routes without an analyst session: `GET /api/customer-state`, `GET /api/dns-test/events`, and `POST /api/dns-test/run`, `/api/capture/register`, `/api/capture/unlink`. A request qualifies only when it comes from this machine with the website's own Origin (`http://127.0.0.1` or `localhost`, ports 5173-5190 or 4173). The Python backend still checks the workspace's access token, subscription, and suspension state in the Firebase emulator. The flag is refused together with TLS or `--public-host`; every other route keeps requiring login.
+
+`--customer-login` (also set in `config/soc.yaml`) lets a website customer sign in at `/login` with their website username, password, and `DNSG-...` access token. When the analyst credential check fails, the gateway asks the Python backend (`POST /api/customer-login`, private to the gateway) to verify the username and password against the Firebase Auth emulator and the token, subscription, and suspension state in Firestore. A customer session acts as the SOC user `customer-<username>` with the role "Customer · Tier 3" (full access), and is re-checked every minute so a revoked token or ended subscription signs the customer out. Failed sign-ins count toward the same rate limit as analyst sign-ins.
+
 Run `go test ./...` and `go test -race ./...` for gateway checks. The Python internal guard has a focused test in `tests/test_dashboard_soc.py`.

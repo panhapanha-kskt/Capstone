@@ -1,20 +1,34 @@
 import { useEffect, useState } from "react";
 import {
-  createUserWithEmailAndPassword,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut,
-  updateProfile,
 } from "firebase/auth";
-import {
-  doc,
-  getDoc,
-  serverTimestamp,
-  setDoc,
-} from "firebase/firestore";
+import { doc, getDoc } from "firebase/firestore";
 import { auth, db } from "./firebase";
 import CustomerSaaSDashboard from "./CustomerSaaSDashboard";
+import { registerDemoAccount, warmUpFunction } from "./demoService";
 import { bootstrapOrganization, getProductErrorMessage } from "./productService";
+
+const GMAIL_PATTERN = /^[a-z0-9](?:[a-z0-9.+_-]{0,62}[a-z0-9])?@gmail\.com$/i;
+const USERNAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{2,29}$/;
+const PASSWORD_RULE =
+  "Password must be at least 12 characters and include a letter, a number, and a symbol.";
+
+const BACKEND_NOT_READY =
+  "DNSGuard is temporarily unavailable. Please try again in a moment.";
+
+// Same rule the backend enforces (functions/demoLogic.js).
+function isStrongPassword(value) {
+  const length = Array.from(value).length;
+  return (
+    length >= 12 &&
+    length <= 128 &&
+    /\p{L}/u.test(value) &&
+    /\p{N}/u.test(value) &&
+    /[^\p{L}\p{N}\s]/u.test(value)
+  );
+}
 
 export default function Auth({
   onClose,
@@ -23,13 +37,17 @@ export default function Auth({
   successNotice = "",
 }) {
   const [mode, setMode] = useState("login");
+
+  useEffect(() => {
+    if (mode === "register") warmUpFunction("registerDemoAccount");
+  }, [mode]);
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [profileLoading, setProfileLoading] = useState(true);
   const [error, setError] = useState("");
   const [profileError, setProfileError] = useState("");
-  const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -93,12 +111,20 @@ export default function Auth({
       "auth/email-already-in-use":
         "This email is already registered. Please log in.",
       "auth/invalid-email": "Please enter a valid email address.",
-      "auth/weak-password": "Your password must contain at least 8 characters.",
+      "auth/weak-password": PASSWORD_RULE,
       "auth/invalid-credential": "Incorrect email or password.",
+      "auth/user-not-found":
+        "No account uses this email. Check it, or create an account.",
+      "auth/wrong-password": "Incorrect email or password.",
       "auth/user-disabled": "This account has been disabled.",
       "auth/too-many-requests":
         "Too many attempts. Please wait and try again.",
       "functions/failed-precondition": getProductErrorMessage(error),
+      "functions/invalid-argument": error?.message,
+      "functions/already-exists": error?.message,
+      "functions/internal": BACKEND_NOT_READY,
+      "functions/not-found": BACKEND_NOT_READY,
+      "functions/unavailable": BACKEND_NOT_READY,
       "functions/permission-denied":
         "Your account does not have permission to complete this action.",
       "permission-denied":
@@ -119,12 +145,17 @@ export default function Auth({
     event.preventDefault();
     setError("");
 
-    if (!fullName.trim() || !companyName.trim()) {
-      setError("Please enter your name and organization name.");
+    const gmailAddress = email.trim().toLowerCase();
+    if (!USERNAME_PATTERN.test(username.trim())) {
+      setError("Username must be 3-30 characters: letters, numbers, dot, underscore, or hyphen.");
       return;
     }
-    if (password.length < 8) {
-      setError("Your password must contain at least 8 characters.");
+    if (!GMAIL_PATTERN.test(gmailAddress)) {
+      setError("Please register with a Gmail address (name@gmail.com).");
+      return;
+    }
+    if (!isStrongPassword(password)) {
+      setError(PASSWORD_RULE);
       return;
     }
     if (password !== confirmPassword) {
@@ -134,20 +165,19 @@ export default function Auth({
 
     setLoading(true);
     try {
-      const credential = await createUserWithEmailAndPassword(
+      // The local backend checks the Gmail address and username again, then
+      // creates the sign-in, profile, and Owner workspace together.
+      await registerDemoAccount({
+        email: gmailAddress,
+        username: username.trim(),
+        password,
+        organizationName: companyName.trim(),
+      });
+      const credential = await signInWithEmailAndPassword(
         auth,
-        email.trim(),
+        gmailAddress,
         password,
       );
-      await updateProfile(credential.user, { displayName: fullName.trim() });
-      await setDoc(doc(db, "users", credential.user.uid), {
-        uid: credential.user.uid,
-        fullName: fullName.trim(),
-        companyName: companyName.trim(),
-        email: credential.user.email,
-        createdAt: serverTimestamp(),
-        accountType: "customer",
-      });
       const savedProfile = await ensureDemoProfile(credential.user);
       setProfile(savedProfile);
       onPurchaseAuthenticated?.();
@@ -213,7 +243,7 @@ export default function Auth({
             </div>
             <h1>Workspace unavailable</h1>
             <p className="auth-description">
-              {profileError || "Your demo workspace is not linked to this account."}
+              {profileError || "Your workspace is not linked to this account."}
             </p>
             <button className="auth-submit" type="button" onClick={handleLogout}>
               Sign out
@@ -248,12 +278,12 @@ export default function Auth({
         <h1>{mode === "register" ? "Create your account" : "Welcome back"}</h1>
         <p className="auth-description">
           {mode === "register"
-            ? "Create a local demo workspace for your organization."
+            ? "Create your DNSGuard workspace to monitor your organization's DNS."
             : "Sign in to access your DNSGuard customer workspace."}
         </p>
         {mode === "register" && (
           <p className="auth-demo-note">
-            Local accounts are stored in the Firebase emulator. Email verification and password reset are not configured.
+            Register with your Gmail address, a username, and a password. You will use the same username and password to sign in to the SOC console.
           </p>
         )}
 
@@ -283,36 +313,40 @@ export default function Auth({
         <form onSubmit={mode === "register" ? handleRegister : handleLogin}>
           {mode === "register" && (
             <>
-              <label htmlFor="auth-full-name">Full name</label>
+              <label htmlFor="auth-username">Username</label>
               <input
-                id="auth-full-name"
+                id="auth-username"
                 type="text"
-                placeholder="Enter your full name"
-                value={fullName}
-                onChange={(event) => setFullName(event.target.value)}
-                autoComplete="name"
-                maxLength={120}
+                placeholder="Choose a username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                autoComplete="username"
+                minLength={3}
+                maxLength={30}
+                pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,29}"
+                title="3-30 characters: letters, numbers, dot, underscore, or hyphen"
                 required
               />
-              <label htmlFor="auth-company-name">Organization</label>
+              <label htmlFor="auth-company-name">Organization (optional)</label>
               <input
                 id="auth-company-name"
                 type="text"
-                placeholder="Enter your organization"
+                placeholder="Your organization or team name"
                 value={companyName}
                 onChange={(event) => setCompanyName(event.target.value)}
                 autoComplete="organization"
-                maxLength={120}
-                required
+                maxLength={100}
               />
             </>
           )}
 
-          <label htmlFor="auth-email">Email address</label>
+          <label htmlFor="auth-email">
+            {mode === "register" ? "Gmail address" : "Email address"}
+          </label>
           <input
             id="auth-email"
             type="email"
-            placeholder="name@company.com"
+            placeholder="name@gmail.com"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
             autoComplete="email"
@@ -327,9 +361,16 @@ export default function Auth({
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             autoComplete={mode === "register" ? "new-password" : "current-password"}
-            minLength={mode === "register" ? 8 : undefined}
+            minLength={mode === "register" ? 12 : undefined}
+            maxLength={128}
+            aria-describedby={mode === "register" ? "auth-password-hint" : undefined}
             required
           />
+          {mode === "register" && (
+            <p id="auth-password-hint" className="auth-field-hint">
+              At least 12 characters, with a letter, a number, and a symbol.
+            </p>
+          )}
 
           {mode === "register" && (
             <>
@@ -341,7 +382,7 @@ export default function Auth({
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
                 autoComplete="new-password"
-                minLength={8}
+                minLength={12}
                 required
               />
             </>
@@ -351,7 +392,7 @@ export default function Auth({
             {loading
               ? "Please wait..."
               : mode === "register"
-                ? "Create demo account"
+                ? "Create account"
                 : "Log in"}
           </button>
         </form>
@@ -375,8 +416,8 @@ export default function Auth({
         )}
 
         <p className="auth-legal">
-          Local prototype only. No payment is collected and no production
-          subscription, license, or installer is issued.
+          By continuing you agree to use DNSGuard for authorized security
+          monitoring only.
         </p>
       </div>
     </div>

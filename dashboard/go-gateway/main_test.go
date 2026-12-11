@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 func testGateway(t *testing.T) (*gateway, *httptest.Server) {
@@ -269,5 +270,356 @@ func TestLoginRequiresMatchingToken(t *testing.T) {
 		if w.Code != 401 {
 			t.Fatalf("incomplete or mismatched credentials got %d", w.Code)
 		}
+	}
+}
+
+func browserLoginPost(t *testing.T, g *gateway, form url.Values) *httptest.ResponseRecorder {
+	t.Helper()
+	r := httptest.NewRequest("POST", "http://localhost/login", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept", "text/html,application/xhtml+xml,*/*;q=0.8")
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	return w
+}
+
+func TestLoginPageRendersWithoutFormatErrors(t *testing.T) {
+	g, _ := testGateway(t)
+	r := httptest.NewRequest("GET", "http://localhost/login", nil)
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	body := w.Body.String()
+	if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("login page got %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	if strings.Contains(body, "%!") || strings.Contains(body, `id="login-alert"`) {
+		t.Fatal("login page has fmt artifacts or an unexpected error banner")
+	}
+	for _, hook := range []string{"data-soc-ambient-canvas", "data-login-reveal", "username-echo-layer", `name="access_token"`, `id="remember"`, "soc_login_remember_v1"} {
+		if !strings.Contains(body, hook) {
+			t.Fatalf("login page lost hook %q", hook)
+		}
+	}
+	csp := w.Header().Get("Content-Security-Policy")
+	nonce := strings.SplitN(strings.SplitN(csp, "'nonce-", 2)[1], "'", 2)[0]
+	if strings.Count(body, `<script nonce="`+nonce+`">`) != strings.Count(body, "<script") {
+		t.Fatal("every script must carry the CSP nonce")
+	}
+}
+
+func TestBrowserLoginFailureRendersBanner(t *testing.T) {
+	g, _ := testGateway(t)
+	w := browserLoginPost(t, g, url.Values{"username": {`analyst-1"><script>x</script>`}, "password": {"WrongPassword!123"}, "access_token": {"0123456789abcdef0123456789abcdef"}})
+	body := w.Body.String()
+	if w.Code != 401 || !strings.Contains(w.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("browser failure got %d %q", w.Code, w.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(body, `role="alert"`) || !strings.Contains(body, "Invalid credentials. Check your username, password, and access token.") {
+		t.Fatal("missing generic error banner")
+	}
+	if strings.Contains(body, "<script>x</script>") || !strings.Contains(body, `value="analyst-1&#34;&gt;&lt;script&gt;x&lt;/script&gt;"`) {
+		t.Fatal("username must be HTML-escaped when echoed")
+	}
+	if strings.Contains(body, "WrongPassword!123") || strings.Contains(body, "0123456789abcdef0123456789abcdef") {
+		t.Fatal("secrets must never be echoed")
+	}
+	if strings.Contains(body, "%!") {
+		t.Fatal("fmt artifacts in error page")
+	}
+	for i := 0; i < 4; i++ {
+		browserLoginPost(t, g, url.Values{"username": {"analyst-1"}, "password": {"WrongPassword!123"}, "access_token": {"0123456789abcdef0123456789abcdef"}})
+	}
+	w = browserLoginPost(t, g, url.Values{"username": {"analyst-1"}, "password": {"TestPassword!123"}, "access_token": {"0123456789abcdef0123456789abcdef"}})
+	if w.Code != 429 || w.Header().Get("Retry-After") != "300" || !strings.Contains(w.Body.String(), "Too many sign-in attempts. Try again in 5 minutes.") {
+		t.Fatalf("browser rate limit got %d retry=%q", w.Code, w.Header().Get("Retry-After"))
+	}
+}
+
+// portalGateway returns a gateway plus a request that is overwritten with
+// whatever the gateway last forwarded to the backend.
+func portalGateway(t *testing.T, enabled bool) (*gateway, *http.Request) {
+	t.Helper()
+	var seen *http.Request
+	var seenBody []byte
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Clone(r.Context())
+		seenBody, _ = io.ReadAll(r.Body)
+		w.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
+		_, _ = w.Write(seenBody)
+	}))
+	t.Cleanup(backend.Close)
+	g, err := newGateway(backend.URL, "internal-secret-01234567890123456789", []credential{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.customerPortal = enabled
+	holder := httptest.NewRequest(http.MethodGet, "http://localhost/", nil)
+	g.proxy.ModifyResponse = func(resp *http.Response) error {
+		*holder = *seen
+		return nil
+	}
+	return g, holder
+}
+
+func portalRequest(method, path, origin, body string) *http.Request {
+	r := httptest.NewRequest(method, "http://127.0.0.1:9000"+path, strings.NewReader(body))
+	r.RemoteAddr = "127.0.0.1:50000"
+	if origin != "" {
+		r.Header.Set("Origin", origin)
+	}
+	if method == http.MethodPost {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	return r
+}
+
+func TestCustomerPortalForwardsWebsiteRoutesWithoutLogin(t *testing.T) {
+	g, forwarded := portalGateway(t, true)
+	const origin = "http://127.0.0.1:5173"
+
+	r := portalRequest(http.MethodGet, "/api/customer-state?org_id=org1&actor=senior-1", origin, "")
+	r.Header.Set("Cookie", "soc_session=abc")
+	r.Header.Set("X-SOC-Internal-Token", "forged")
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatalf("portal GET status %d: %s", w.Code, w.Body.String())
+	}
+	if forwarded.Header.Get("X-SOC-Internal-Token") != "internal-secret-01234567890123456789" {
+		t.Error("gateway token not set on portal request")
+	}
+	if forwarded.Header.Get("Cookie") != "" || forwarded.Header.Get("Origin") != origin {
+		t.Errorf("portal headers: cookie=%q origin=%q", forwarded.Header.Get("Cookie"), forwarded.Header.Get("Origin"))
+	}
+	if forwarded.URL.Query().Has("actor") || forwarded.URL.Query().Get("org_id") != "org1" {
+		t.Errorf("portal query not cleaned: %s", forwarded.URL.RawQuery)
+	}
+	if w.Header().Get("Access-Control-Allow-Origin") != origin || w.Header().Get("Cross-Origin-Resource-Policy") != "" {
+		t.Errorf("portal CORS headers: %v", w.Header())
+	}
+
+	r = portalRequest(http.MethodPost, "/api/capture/register", origin, `{"org_id":"org1","key":"DEMO-AAAA-BBBB-CCCC","actor":"senior-1","_x":1}`)
+	w = httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	var body map[string]any
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &body) != nil {
+		t.Fatalf("portal POST status %d: %s", w.Code, w.Body.String())
+	}
+	if _, ok := body["actor"]; ok || body["_x"] != nil || body["key"] != "DEMO-AAAA-BBBB-CCCC" {
+		t.Errorf("portal POST body not cleaned: %v", body)
+	}
+	if forwarded.Header.Get("X-SOC-Request") != "1" {
+		t.Error("X-SOC-Request not set on portal POST")
+	}
+
+	r = portalRequest(http.MethodOptions, "/api/dns-test/run", origin, "")
+	w = httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	if w.Code != 200 {
+		t.Fatalf("portal preflight status %d", w.Code)
+	}
+
+	for _, route := range [][2]string{
+		{http.MethodGet, "/api/dns-zone?org_id=org1"},
+		{http.MethodPost, "/api/dns-zone/create"},
+		{http.MethodPost, "/api/dns-zone/record"},
+		{http.MethodPost, "/api/dns-zone/delete"},
+		{http.MethodPost, "/api/dns-zone/simulate"},
+	} {
+		w = httptest.NewRecorder()
+		g.ServeHTTP(w, portalRequest(route[0], route[1], origin, `{"org_id":"org1"}`))
+		if w.Code != 200 {
+			t.Errorf("portal %s %s status %d", route[0], route[1], w.Code)
+		}
+	}
+
+	r = portalRequest(http.MethodPost, "/api/dns-test/run", origin, `not json`)
+	w = httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	if w.Code != 400 || w.Header().Get("Access-Control-Allow-Origin") != origin {
+		t.Fatalf("portal bad JSON: %d %v", w.Code, w.Header())
+	}
+}
+
+func TestCustomerPortalStaysClosedOtherwise(t *testing.T) {
+	const origin = "http://127.0.0.1:5173"
+	expect401 := func(name string, g *gateway, r *http.Request) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		if w.Code != 401 && w.Code != 403 && w.Code != 303 {
+			t.Errorf("%s: status %d, want login required", name, w.Code)
+		}
+	}
+
+	off, _ := portalGateway(t, false)
+	expect401("portal disabled", off, portalRequest(http.MethodGet, "/api/customer-state?org_id=o", origin, ""))
+
+	g, _ := portalGateway(t, true)
+	expect401("no origin", g, portalRequest(http.MethodGet, "/api/customer-state?org_id=o", "", ""))
+	for _, bad := range []string{
+		"http://evil.test:5173", "https://127.0.0.1:5173", "http://127.0.0.1:9000", "http://127.0.0.1",
+		"http://127.0.0.1:5173/path", "http://user@127.0.0.1:5173", "null", "http://127.0.0.1.evil.test:5173",
+	} {
+		expect401("origin "+bad, g, portalRequest(http.MethodGet, "/api/customer-state?org_id=o", bad, ""))
+	}
+	for _, path := range []string{"/api/state", "/api/alerts", "/api/customer-workspaces", "/api/customer-state/x", "/admin", "/training/api/x"} {
+		expect401("GET "+path, g, portalRequest(http.MethodGet, path, origin, ""))
+	}
+	expect401("POST other route", g, portalRequest(http.MethodPost, "/api/alerts/1/verdict", origin, `{}`))
+	expect401("POST on GET route", g, portalRequest(http.MethodPost, "/api/customer-state", origin, `{}`))
+	expect401("GET on POST route", g, portalRequest(http.MethodGet, "/api/capture/register", origin, ""))
+	expect401("GET on zone POST route", g, portalRequest(http.MethodGet, "/api/dns-zone/create", origin, ""))
+	expect401("zone route no origin", g, portalRequest(http.MethodPost, "/api/dns-zone/delete", "", `{}`))
+
+	remote := portalRequest(http.MethodGet, "/api/customer-state?org_id=o", origin, "")
+	remote.RemoteAddr = "192.168.1.20:50000"
+	expect401("remote client", g, remote)
+
+	public, _ := portalGateway(t, true)
+	public.publicHost = "soc.example.test"
+	pr := portalRequest(http.MethodGet, "/api/customer-state?org_id=o", origin, "")
+	pr.Host = "soc.example.test"
+	expect401("public host", public, pr)
+
+	tls, _ := portalGateway(t, true)
+	tls.secureCookie = true
+	expect401("tls gateway", tls, portalRequest(http.MethodGet, "/api/customer-state?org_id=o", origin, ""))
+}
+
+// customerGateway has a backend that accepts one customer and can later revoke them.
+func customerGateway(t *testing.T) (*gateway, *bool) {
+	t.Helper()
+	entitled := true
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-SOC-Internal-Token") != "internal-secret-01234567890123456789" {
+			t.Error("missing internal token")
+		}
+		var body map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		switch r.URL.Path {
+		case "/api/customer-login":
+			if body["username"] == "Ounnha" && body["password"] == "CustomerPass!123" && body["access_token"] == "DNSG-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-0000-1111" {
+				_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "actor": "customer-ounnha", "organization_id": "org1", "key_document_id": "key1", "subscription_id": "sub1"})
+				return
+			}
+			w.WriteHeader(401)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": "That access token does not belong to your workspace."})
+		case "/api/customer-login/check":
+			if body["organization_id"] != "org1" || body["key_document_id"] != "key1" || body["subscription_id"] != "sub1" {
+				t.Errorf("recheck body: %v", body)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"ok": entitled})
+		default:
+			_, _ = io.Copy(w, r.Body)
+			_, _ = w.Write([]byte(r.URL.RawQuery + " org=" + r.Header.Get("X-SOC-Customer-Org")))
+		}
+	}))
+	t.Cleanup(backend.Close)
+	g, err := newGateway(backend.URL, "internal-secret-01234567890123456789", []credential{}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.customerLogin = true
+	return g, &entitled
+}
+
+func customerLoginPost(g *gateway, username, password, token string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodPost, "http://localhost/login", strings.NewReader(url.Values{"username": {username}, "password": {password}, "access_token": {token}}.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("Accept", "text/html")
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, r)
+	return w
+}
+
+func TestCustomerSignInAndRevocation(t *testing.T) {
+	g, entitled := customerGateway(t)
+	const token = "DNSG-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-0000-1111"
+
+	bad := customerLoginPost(g, "Ounnha", "CustomerPass!123", "DNSG-0000-0000-0000-0000-0000-0000-0000-0000")
+	if bad.Code != 401 || !strings.Contains(bad.Body.String(), "does not belong to your workspace") {
+		t.Fatalf("wrong token: %d", bad.Code)
+	}
+	if weak := customerLoginPost(g, "Ounnha", "short", token); weak.Code != 401 {
+		t.Fatalf("weak password: %d", weak.Code)
+	}
+
+	w := customerLoginPost(g, " Ounnha ", "CustomerPass!123", token)
+	if w.Code != 303 || len(w.Result().Cookies()) != 1 {
+		t.Fatalf("customer login status %d: %s", w.Code, w.Body.String())
+	}
+	cookie := w.Result().Cookies()[0]
+
+	get := func(path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "http://localhost"+path, nil)
+		r.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		g.ServeHTTP(rec, r)
+		return rec
+	}
+	if rec := get("/api/alerts?actor=ir-lead"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "actor=customer-ounnha") {
+		t.Fatalf("customer request: %d %s", rec.Code, rec.Body.String())
+	}
+	// The backend is told which workspace this is, so it shows only that workspace's domain;
+	// a browser can't pick another workspace.
+	r := httptest.NewRequest(http.MethodGet, "http://localhost/api/events", nil)
+	r.AddCookie(cookie)
+	r.Header.Set("X-SOC-Customer-Org", "someone-else")
+	if rec := httptest.NewRecorder(); func() bool { g.ServeHTTP(rec, r); return !strings.HasSuffix(rec.Body.String(), " org=org1") }() {
+		t.Fatal("customer workspace header not set by the gateway")
+	}
+	// Analyst-only areas are closed to customers.
+	for _, path := range []string{"/api/audit", "/api/customer-workspaces", "/api/feedback/export"} {
+		if rec := get(path); rec.Code != 403 {
+			t.Errorf("customer reached %s: %d", path, rec.Code)
+		}
+	}
+	// Model training stays open to customers (view and use).
+	if rec := get("/training"); rec.Code != 200 {
+		t.Errorf("customer blocked from /training: %d", rec.Code)
+	}
+	trainPost := httptest.NewRequest(http.MethodPost, "http://localhost/training/api/train", strings.NewReader(`{}`))
+	trainPost.Host = "localhost"
+	trainPost.Header.Set("Origin", "http://localhost")
+	trainPost.Header.Set("Content-Type", "application/json")
+	trainPost.Header.Set("X-Admin-Token", "x")
+	trainPost.AddCookie(cookie)
+	if rec := httptest.NewRecorder(); func() int { g.ServeHTTP(rec, trainPost); return rec.Code }() == 403 {
+		t.Error("customer blocked from training POST")
+	}
+	post := httptest.NewRequest(http.MethodPost, "http://localhost/api/alerts/abc/status", strings.NewReader(`{"status":"Closed"}`))
+	post.Host = "localhost"
+	post.Header.Set("Origin", "http://localhost")
+	post.Header.Set("Content-Type", "application/json")
+	post.AddCookie(cookie)
+	if rec := httptest.NewRecorder(); func() int { g.ServeHTTP(rec, post); return rec.Code }() != 403 {
+		t.Error("customer could change an alert")
+	}
+	// The private verification routes are never reachable from a browser, signed in or not.
+	if rec := get("/api/customer-login/check"); rec.Code != 404 {
+		t.Fatalf("customer-login route exposed: %d", rec.Code)
+	}
+
+	// Token revoked or subscription ended: the next re-check ends the session.
+	*entitled = false
+	if rec := get("/api/alerts"); rec.Code != 200 {
+		t.Fatalf("session should hold until the re-check interval: %d", rec.Code)
+	}
+	g.mu.Lock()
+	for _, s := range g.sessions {
+		s.customer.checked = time.Now().Add(-2 * customerRecheckInterval)
+	}
+	g.mu.Unlock()
+	if rec := get("/api/alerts"); rec.Code != 401 {
+		t.Fatalf("revoked customer still signed in: %d", rec.Code)
+	}
+}
+
+func TestCustomerSignInIsOffByDefault(t *testing.T) {
+	g, _ := customerGateway(t)
+	g.customerLogin = false
+	if w := customerLoginPost(g, "Ounnha", "CustomerPass!123", "DNSG-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-0000-1111"); w.Code != 401 {
+		t.Fatalf("customer login while disabled: %d", w.Code)
 	}
 }

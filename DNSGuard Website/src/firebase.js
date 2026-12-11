@@ -26,9 +26,13 @@ if (
   import.meta.env.VITE_USE_FIREBASE_EMULATORS !== "false" &&
   import.meta.env.DEV
 ) {
-  connectAuthEmulator(auth, "http://127.0.0.1:9099", {
+  // Ports match firebase.json; the VITE_*_EMULATOR_PORT overrides are only
+  // needed when the emulators run on other ports.
+  const emulatorPort = (name, fallback) =>
+    Number(import.meta.env[`VITE_${name}_EMULATOR_PORT`]) || fallback;
+  connectAuthEmulator(auth, `http://127.0.0.1:${emulatorPort("AUTH", 9099)}`, {
     disableWarnings: true,
   });
-  connectFirestoreEmulator(db, "127.0.0.1", 8080);
-  connectFunctionsEmulator(functions, "127.0.0.1", 5001);
+  connectFirestoreEmulator(db, "127.0.0.1", emulatorPort("FIRESTORE", 8080));
+  connectFunctionsEmulator(functions, "127.0.0.1", emulatorPort("FUNCTIONS", 5001));
 }

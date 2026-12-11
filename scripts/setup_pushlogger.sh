@@ -81,7 +81,13 @@ if [ "$NEED_BUILD" = "1" ]; then
     echo "==> Building PushLogger for v$VERSION (not built yet, or version changed) ..."
     DOTNET="${DOTNET:-}"
     PROJECT_SDK="$HERE/infra/technitium-build/dotnet-sdk/dotnet"
-    if [ -z "$DOTNET" ]; then
+    if [ -z "$DOTNET" ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+        # Preferred: build.sh builds in Microsoft's .NET SDK image; nothing installed here.
+        echo "    using Docker for the build"
+        "$APPS_DIR/build.sh" "$VERSION"
+        echo "$VERSION" > "$BUILT_VERSION_FILE"
+        NEED_BUILD=0
+    elif [ -z "$DOTNET" ]; then
         if [ -x "$PROJECT_SDK" ]; then
             # Prefer this over a system `dotnet` on PATH, which may be an older SDK that
             # doesn't support the TargetFramework the live server needs.
@@ -89,15 +95,19 @@ if [ "$NEED_BUILD" = "1" ]; then
         elif command -v dotnet >/dev/null 2>&1; then
             DOTNET="dotnet"
         else
-            echo "error: no dotnet SDK found. Install one matching this server's TargetFramework," >&2
+            echo "error: no dotnet SDK found and Docker isn't usable (add yourself to the docker group:" >&2
+            echo "  sudo usermod -aG docker \$USER, then open a new terminal). Or install an SDK matching" >&2
+            echo "this server's TargetFramework," >&2
             echo "kept inside the project rather than system-wide:" >&2
             echo "  curl -sL https://dot.net/v1/dotnet-install.sh | bash -s -- --channel 10.0 --install-dir infra/technitium-build/dotnet-sdk" >&2
             echo "then re-run this script - it will find it automatically." >&2
             exit 1
         fi
     fi
-    DOTNET="$DOTNET" "$APPS_DIR/build.sh" "$VERSION"
-    echo "$VERSION" > "$BUILT_VERSION_FILE"
+    if [ "$NEED_BUILD" = "1" ]; then
+        DOTNET="$DOTNET" "$APPS_DIR/build.sh" "$VERSION"
+        echo "$VERSION" > "$BUILT_VERSION_FILE"
+    fi
 else
     echo "==> PushLogger already built for v$VERSION, skipping rebuild."
 fi

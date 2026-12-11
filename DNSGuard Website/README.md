@@ -35,6 +35,60 @@ DNSGuard Website/
 └── README.md
 ```
 
+## Quick start (website + SOC together)
+
+Run everything from WSL. Three terminals:
+
+```bash
+# Terminal 1 - Firebase emulators (accounts, subscriptions, tokens). Data is
+# saved to .emulator-data on Ctrl+C and loaded again on the next start.
+cd "DNSGuard Website"
+npm run emulators
+
+# Terminal 2 - once per fresh emulator data: demo accounts; then the website
+cd "DNSGuard Website"
+npm run seed
+npm run dev -- --host 127.0.0.1
+
+# Terminal 3 - the SOC (analyst login + the routes the website uses)
+bash scripts/soc.sh up
+```
+
+- Website: `http://127.0.0.1:5173` · SOC analyst login: `http://127.0.0.1:9000/login`
+- First time only: `npm ci && npm --prefix functions install` in `DNSGuard Website`.
+- After changing files under `functions/` or `src/`, restart Terminal 1 or 2.
+- If the emulator table shows no Functions port, the functions took too long to
+  load from the slow `/mnt/c` drive. `npm run emulators` already allows 120
+  seconds (`FUNCTIONS_DISCOVERY_TIMEOUT`); restart it if it still happens.
+  File watching does not work for projects stored under `/mnt/c` in WSL.
+
+**Customer flow:** Register with a **Gmail address, username, and password**
+(12+ characters with a letter, a number, and a symbol) -> choose a plan ->
+checkout (card, bank transfer, or invoice; billing is a sandbox, nothing is
+charged) -> the `DNSG-XXXX-...` access token is shown.
+
+**SOC sign-in:** at `http://127.0.0.1:9000/login` the customer enters the same
+username and password plus the access token. The SOC checks all three in
+Firebase and signs them in with full SOC access (shown as "Customer · Tier 3").
+Revoking the token, an expired subscription, or a suspended workspace ends the
+session within a minute. The four analyst accounts keep working as before.
+
+**Live data in the website:** Settings: add and confirm a domain -> Activation
+Keys: **Link SOC to this workspace**. The Overview then shows the SOC's
+detections instead of sample data.
+
+**DNS Test Lab:** each test is a real query (A, AAAA, CNAME, MX, NS, TXT, SOA,
+SRV, or CAA) sent to the SOC's Technitium DNS server (`detector.dns_test_resolver`
+in `config/soc.yaml`, default `127.0.0.1:5353`). Technitium logs it, so the SOC
+pipeline analyzes it like any other query.
+
+The website talks to the SOC gateway on port 9000 (`--customer-portal` in
+`config/soc.yaml`). Only five workspace routes are open to the local website
+without an analyst login; every other SOC page and API still needs the login.
+The older single-process setup below (dashboard directly on port 9001) still
+works if you start the website with
+`VITE_DASHBOARD_API_URL=http://127.0.0.1:9001 npm run dev -- --host 127.0.0.1`.
+
 ## Requirements
 
 - Node.js 24 and npm
@@ -157,8 +211,10 @@ and keys. Viewer is read-only.
 
 ## Demo workflow checklist
 
-- **Create account:** Register with an organization name; the local backend
-  creates an Owner workspace. Email verification is simulated; no email is sent.
+- **Create account:** Register with a Gmail address, a username, and a password
+  of at least 12 characters with a letter, a number, and a symbol (organization
+  name is optional). Other email domains are rejected. The local
+  backend creates an Owner workspace. Gmail ownership is not verified; no email is sent.
 - **Successful checkout:** Choose a plan, enter demo billing contact details,
   select **Test success**, and finish. A demo subscription, watermarked PDF
   invoice, audit entries, and `DEMO-...` key are recorded locally.

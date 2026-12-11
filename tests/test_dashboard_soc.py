@@ -496,3 +496,78 @@ def test_bad_time_range_is_rejected_not_ignored(base):
         for qs in ("from=garbage", "to=nan", "from=200&to=100"):
             status, _, body = req(base, "GET", f"{path}?{qs}")
             assert status == 400 and "error" in body, (path, qs)
+
+
+def test_standalone_capture_still_checks_customer_workspaces(monkeypatch):
+    """The lab pipeline runs without a customer entitlement, but a customer workspace only gets
+    access through its own linked token; unlink/suspend never stops the lab pipeline."""
+    old_mode = server.STATE.mode
+    old_access = dict(server.STATE.capture_access)
+    try:
+        server.STATE.mode = "live"
+        monkeypatch.setenv("SOC_STANDALONE_CAPTURE", "1")
+        monkeypatch.setattr(server.STORE, "capture_binding", lambda: {})
+        monkeypatch.setattr(server, "_firestore_collection_documents", lambda collection: [])
+        assert server._capture_access_state()["status"] == "local_lab"
+        customer = server._capture_access_state("org-without-token")
+        assert customer["allowed"] is False and customer["linked"] is False
+        assert customer["status"] == "unlinked"
+
+        monkeypatch.setattr(server.STORE, "capture_binding", lambda: {
+            "organization_id": "org-linked", "key_document_id": "k1", "subscription_id": "s1"})
+        other = server._capture_access_state("org-other")
+        assert other["allowed"] is False and other["status"] == "unlinked"
+
+        server._set_cached_capture_access(server._capture_access_state())
+        server._set_cached_capture_access(customer)          # must not overwrite the lab state
+        assert server.STATE.capture_access["status"] == "local_lab"
+
+        server.CAPTURE_STOP_REQUEST.set()                    # customer unlinked / suspended
+        assert server._stop_pipeline_without_entitlement() is False
+    finally:
+        server.CAPTURE_STOP_REQUEST.clear()
+        server.STATE.mode = old_mode
+        server.STATE.capture_access = old_access
+
+
+def test_standalone_capture_shows_results_to_any_subscribed_workspace(monkeypatch):
+    """With the lab pipeline running, a workspace that holds an active token gets the SOC's results
+    without a link step, even while another workspace is linked; a revoked token does not."""
+    def s(value):
+        return {"stringValue": value}
+    keys = {"k-paid": {"orgId": s("org-paid"), "status": s("active"), "subscriptionId": s("sub-paid")},
+            "k-gone": {"orgId": s("org-gone"), "status": s("revoked"), "subscriptionId": s("sub-gone")}}
+    docs = {("organizations", "org-paid"): {"name": s("CADT")},
+            ("subscriptions", "sub-paid"): {"orgId": s("org-paid"), "status": s("Active"), "planName": s("Pro"),
+                                            "expiryDate": {"timestampValue": "2999-01-01T00:00:00Z"}}}
+    docs.update({("activation_keys", key): fields for key, fields in keys.items()})
+    monkeypatch.setenv("SOC_STANDALONE_CAPTURE", "1")
+    monkeypatch.setattr(server.STATE, "mode", "live")
+    monkeypatch.setattr(server.STORE, "capture_binding", lambda: {
+        "organization_id": "org-linked", "key_document_id": "k1", "subscription_id": "s1"})
+    monkeypatch.setattr(server, "_firestore_collection_documents", lambda collection: [
+        {"name": f"x/activation_keys/{key}", "fields": fields} for key, fields in keys.items()])
+    monkeypatch.setattr(server, "_firestore_get_document", lambda collection, doc_id: (
+        {"fields": docs[(collection, doc_id)]} if (collection, doc_id) in docs else None))
+
+    # An older token of the same workspace whose subscription ended is skipped.
+    keys["k-old"] = {"orgId": s("org-paid"), "status": s("active"), "subscriptionId": s("sub-old")}
+    docs[("subscriptions", "sub-old")] = {"orgId": s("org-paid"), "status": s("Active"),
+                                          "expiryDate": {"timestampValue": "2020-01-01T00:00:00Z"}}
+    keys = {"k-old": keys.pop("k-old"), **keys}            # listed first
+    docs.update({("activation_keys", key): fields for key, fields in keys.items()})
+
+    paid = server._capture_access_state("org-paid")
+    assert (paid["linked"], paid["allowed"], paid["automatic"], paid["organization_id"]) == (
+        True, True, True, "org-paid")
+    monkeypatch.setattr(server.STORE, "capture_binding", lambda: {   # the old token was linked
+        "organization_id": "org-paid", "key_document_id": "k-old", "subscription_id": "sub-old"})
+    assert server._capture_access_state("org-paid")["allowed"] is True
+    assert server._capture_access_state("org-gone")["allowed"] is False
+    assert server._capture_access_state("org-none")["linked"] is False
+
+    monkeypatch.delenv("SOC_STANDALONE_CAPTURE")           # entitlement-gated mode uses only the stored link
+    stale = server._capture_access_state("org-paid")
+    assert (stale["allowed"], stale["status"]) == (False, "expired")
+    monkeypatch.setattr(server.STORE, "capture_binding", lambda: {})
+    assert server._capture_access_state("org-paid")["linked"] is False

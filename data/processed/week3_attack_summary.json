@@ -1,32 +1,32 @@
 {
-  "total_queries": 16088,
-  "total_attacks": 13802,
-  "attack_percentage": 85.79,
+  "total_queries": 23081,
+  "total_attacks": 15159,
+  "attack_percentage": 65.68,
   "attack_breakdown": {
-    "NXDOMAIN_FLOOD": 6156,
+    "NXDOMAIN_FLOOD": 6165,
     "RANDOM_SUBDOMAIN": 0,
-    "AMPLIFICATION": 85,
+    "AMPLIFICATION": 547,
     "CACHE_POISONING": 0,
-    "HIGH_ENTROPY": 4038,
-    "ENCODING": 3523
+    "HIGH_ENTROPY": 4045,
+    "ENCODING": 4402
   },
   "attack_patterns_detected": {
-    "nxdomain_flood": 6156,
+    "nxdomain_flood": 6165,
     "random_subdomains": 0,
-    "amplification": 85,
+    "amplification": 547,
     "cache_poisoning": 0,
-    "high_entropy": 4038,
-    "encoding_patterns": 5279
+    "high_entropy": 4045,
+    "encoding_patterns": 6181
   },
   "top_attackers": [
     {
       "ip": "172.18.0.1",
-      "total_attacks": 13802,
+      "total_attacks": 15159,
       "breakdown": {
-        "ENCODING": 3523,
-        "NXDOMAIN_FLOOD": 6156,
-        "HIGH_ENTROPY": 4038,
-        "AMPLIFICATION": 85
+        "ENCODING": 4402,
+        "NXDOMAIN_FLOOD": 6165,
+        "HIGH_ENTROPY": 4045,
+        "AMPLIFICATION": 547
       }
     }
   ]

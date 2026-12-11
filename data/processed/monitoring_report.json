@@ -3,22 +3,22 @@
   "trained_on": "2026-12-07T09:22:29Z",
   "drift": {
     "query_length": {
-      "psi": 10.6521,
+      "psi": 9.6953,
       "band": "major"
     }
   },
   "alert_volume": {
-    "n_alerts": 504,
-    "alert_rate": 0.0313
+    "n_alerts": 561,
+    "alert_rate": 0.0243
   },
   "score_health": {
     "column": "ml_combined_score",
-    "mean": 0.8225,
-    "frac_saturated_high": 0.823,
-    "frac_saturated_low": 0.177
+    "mean": 0.8732,
+    "frac_saturated_high": 0.8732,
+    "frac_saturated_low": 0.1257
   },
   "retrain_recommended": true,
   "reasons": [
-    "Major drift in 'query_length' (PSI=10.65)."
+    "Major drift in 'query_length' (PSI=9.70)."
   ]
 }

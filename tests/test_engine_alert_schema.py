@@ -81,3 +81,36 @@ def test_zscore_cap_keeps_strongest_and_summarises_rest(monkeypatch):
 def test_missing_ml_columns_give_none_not_zero():
     ctx = engine._row_context({"query_type": float("nan"), "ml_combined_score": float("nan")})
     assert ctx["query_type"] is None and ctx["ml_combined_score"] is None
+
+
+def test_deep_subdomain_alerts_carry_query_type_ml_and_real_ip():
+    # Queries deep enough to trip rule 4 (depth > 5), from a single client, with query type + ML.
+    rows = [{"timestamp": "2026-12-06 08:00:00", "client_ip": "172.18.0.1",
+             "domain": f"a.b.c.d.e.f{i}.mptc.gov.kh", "query_type": "TXT",
+             "query_length": 40, "entropy": 4.2, "subdomain_depth": 7, "response_code": "NxDomain",
+             "ml_score_A": 0.9, "ml_score_B": 0.8, "ml_combined_score": 0.6 + i * 0.01,
+             "ml_combined_label": 1, "ml_threat_score": 0.5 + i * 0.01, "ml_confidence": "HIGH",
+             "row_id": i} for i in range(6)]
+    df = pd.DataFrame(rows)
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    det = engine.RuleBasedDNSDetector()
+    det.has_ml_scores = True
+    deep = _per_query(det.rule4_deep_subdomain_detection(df), "Deep Subdomain")
+    assert deep, "rule 4 produced no alert"
+    for a in deep:
+        d = a["details"]
+        assert d.get("query_type") == "TXT"
+        assert d.get("ml_combined_score") is not None and d.get("ml_threat_score") is not None
+        assert a["client_ip"] == "172.18.0.1"  # single client → its real IP, not "multiple"
+
+
+def test_deep_subdomain_marks_multiple_clients():
+    rows = [{"timestamp": "2026-12-06 08:00:00", "client_ip": f"10.0.0.{i}",
+             "domain": "a.b.c.d.e.f.shared.mptc.gov.kh", "query_type": "A",
+             "query_length": 30, "entropy": 3.5, "subdomain_depth": 7, "response_code": "NoError",
+             "row_id": i} for i in range(3)]
+    df = pd.DataFrame(rows)
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    det = engine.RuleBasedDNSDetector()
+    deep = _per_query(det.rule4_deep_subdomain_detection(df), "Deep Subdomain")
+    assert deep and deep[0]["client_ip"] == "multiple"

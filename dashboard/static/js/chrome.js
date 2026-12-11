@@ -36,7 +36,7 @@
     <nav class="nav" aria-label="SOC navigation">
       ${NAV.map(n=>{
         const current = n.key === active ? ' class="active" aria-current="page"' : "";
-        return `<a href="${n.href}"${current}>${esc(n.label)}</a>`;
+        return `<a href="${n.href}" data-nav="${n.key}"${current}>${esc(n.label)}</a>`;
       }).join("")}
     </nav>
   </aside>
@@ -186,6 +186,7 @@
     if (!analystsPromise) analystsPromise = apiGET("/api/analysts").then(r=>{
       const records = r.records || [];
       if (r.authenticated && records.length === 1) authenticatedActor = records[0].id;
+      if (r.scope) applyCustomerScope(r.scope);
       return records;
     }).catch(()=>[]);
     return analystsPromise;
@@ -204,6 +205,21 @@
       const selected = list.find(a=>a.id===actor());
       if (selected) label.textContent = selected.name + " · " + selected.role;
     });
+  }
+  // A DNSGuard website customer: a read-only view of their own domain's monitoring.
+  function applyCustomerScope(scope){
+    // Model training stays available to customers; only the per-domain scope is applied.
+    const label = document.getElementById("soc-actor-label");
+    if (label && !document.getElementById("soc-scope-pill")){
+      const pill = document.createElement("span");
+      pill.className = "pill";
+      pill.id = "soc-scope-pill";
+      pill.title = "You see only the alerts and events of your own domain (read-only).";
+      pill.textContent = (scope.domains && scope.domains.length)
+        ? "Your domain: " + scope.domains.join(", ")
+        : "No domain yet: add one on the DNSGuard website";
+      label.parentNode.insertBefore(pill, label);
+    }
   }
   function tierOf(role){ const m = /\d/.exec(String(role||"")); return m ? Number(m[0]) : 0; }
 
@@ -383,10 +399,12 @@
     host.classList.add("tp");
     host.innerHTML = `
       <button type="button" class="tp-quick" aria-haspopup="dialog" aria-expanded="false" aria-label="Choose time range">
-        <span aria-hidden="true">&#128197; &#9662;</span></button>
-      <button type="button" class="tp-label" title="Choose time range"></button>
+        <svg class="tp-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><circle cx="8.5" cy="14.5" r="1.1"/></svg>
+        <svg class="tp-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <button type="button" class="tp-label" title="Choose time range">
+        <span class="tp-dot" aria-hidden="true"></span><span class="tp-text"></span></button>
       <button type="button" class="tp-dates"></button>
-      <button type="button" class="tp-refresh"><span aria-hidden="true">&#10227;</span> Refresh</button>
+      <button type="button" class="tp-refresh"><svg class="tp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.35-5.65M20 4v5h-5"/></svg> Refresh</button>
       <div class="tp-pop" role="dialog" aria-label="Time range" hidden>
         <div class="tp-h">Quick select</div>
         <div class="tp-row">
@@ -412,12 +430,26 @@
       </div>`;
     const $ = sel => host.querySelector(sel);
     const pop = $(".tp-pop"), quick = $(".tp-quick"), err = $(".tp-err");
+    const headings = pop.querySelectorAll(".tp-h");
+    const customHeading = headings[2], customRow = customHeading.nextElementSibling;
+    pop.prepend(customHeading, customRow);
+    customHeading.textContent = "Choose dates";
+    headings[0].textContent = "Last";
+    headings[1].textContent = "Presets";
+    const allTimeOption = pop.querySelector('.tp-common button[data-i="12"]');
+    allTimeOption.parentElement.prepend(allTimeOption);
     function paint(){
       const r = trGet(), b = trResolve(r);
       const dates = r.mode === "all" ? "All time"
         : fmtStamp(b.from) + " → " + (r.mode === "rel" ? "now" : fmtStamp(b.to));
-      $(".tp-label").textContent = showDates ? dates : trLabel(r);
+      $(".tp-text").textContent = showDates ? dates : trLabel(r);
       $(".tp-label").title = dates;
+      host.dataset.mode = r.mode;   // drives the status dot colour (live / bounded / unbounded)
+      const key = JSON.stringify(r);
+      host.querySelectorAll(".tp-common button[data-i]").forEach(b=>{
+        const on = JSON.stringify(TR_COMMON[Number(b.dataset.i)]) === key;
+        b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
+      });
       $(".tp-dates").textContent = showDates ? "Hide dates" : "Show dates";
       $(".tp-dates").hidden = r.mode === "abs" || r.mode === "all";
     }
@@ -425,6 +457,9 @@
       pop.hidden = !v;
       quick.setAttribute("aria-expanded", String(v));
       if (!v) return;
+      const bounds = host.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - bounds.bottom;
+      pop.classList.toggle("tp-pop-up", spaceBelow < pop.getBoundingClientRect().height + 8 && bounds.top > spaceBelow);
       const r = trGet(), b = trResolve(r), now = Date.now() / 1000;
       $(".tp-n").value = r.mode === "rel" ? r.n : 24;
       $(".tp-unit").value = r.mode === "rel" ? r.unit : "h";

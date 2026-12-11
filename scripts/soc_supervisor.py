@@ -254,6 +254,21 @@ def child_env(cfg):
         env["SOC_CONFIG"] = cfg["_config_file"]
     if cfg["detector"].get("standalone_capture"):
         env["SOC_STANDALONE_CAPTURE"] = "1"
+    # DNSGuard website link: the dashboard checks customer tokens in the local Firebase emulator.
+    # Set from config so it also works when the shell environment is not passed on (sudo).
+    portal = cfg["detector"].get("customer_portal") or {}
+    if portal.get("firestore_emulator_host"):
+        env.setdefault("FIRESTORE_EMULATOR_HOST", str(portal["firestore_emulator_host"]))
+    if portal.get("auth_emulator_host"):
+        env.setdefault("FIREBASE_AUTH_EMULATOR_HOST", str(portal["auth_emulator_host"]))
+    if portal.get("firebase_project"):
+        env.setdefault("GCLOUD_PROJECT", str(portal["firebase_project"]))
+    if cfg["detector"].get("dns_test_resolver"):
+        env.setdefault("SOC_DNS_TEST_RESOLVER", str(cfg["detector"]["dns_test_resolver"]))
+    if cfg["detector"].get("technitium_api_url"):
+        env.setdefault("SOC_TECHNITIUM_API_URL", str(cfg["detector"]["technitium_api_url"]))
+    if cfg["detector"].get("dns_template_zone"):
+        env.setdefault("SOC_DNS_TEMPLATE_ZONE", str(cfg["detector"]["dns_template_zone"]))
     if cfg["detector"].get("gateway", {}).get("enabled"):
         env["SOC_INTERNAL_TOKEN"] = soc_config.gateway_token(cfg)
         env["TRAINING_ALLOW_ANALYST_TOKENS"] = "1"

@@ -685,6 +685,13 @@
   line-height: 1.5;
 }
 
+.auth-field-hint {
+  margin: 6px 0 0;
+  color: #a7b6ac;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
 .auth-tabs {
   display: flex;
   gap: 8px;

@@ -1,0 +1,52 @@
+alert_time,client_ip,demo,domain,fp,in_live_feed,label,ml_combined_score,ml_confidence,ml_score_A,ml_score_B,ml_threat_score,model_version,query_row_time,query_time,row_id,rule,severity,status,verdict,verdict_at,verdict_by,verdict_reason
+,,False,,91a5916eb0d13747,False,1,,,,,,d7b43fdf8ba8,,,,DNS Tunneling Detection,Medium,Open,true_positive,2026-11-18T15:40:35Z,analyst-1,
+,,False,,5daaa5ce06a492c8,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,f111662e83b6c9e5,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,7f54b2b57ba7b0a5,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,cec78abe6e176497,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,67fef8f63ba97943,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,7ce4e07f4a006468,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,5e6945804aa78737,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,716b9cd753806a8d,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,a68a3a6b8a7bfa3d,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,d1f5ef1039c76b1d,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,ffc5f33763cd29dd,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,32de15ac8ecff6cf,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,cc088a8cc674c784,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,278436af839b489f,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,e4a6f06381abab43,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,c6931d28f30e3aaf,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,8af384fc7567402f,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,a63a94dd3e274359,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,ba4e140f5e6fc339,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,768a9cbf61ee94f3,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,c7cfc9485ab8c195,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,d82b6fcea5ccc615,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,cbadae44d2178a74,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,dc5cdf31cb92f9c3,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,1ca5385b21cae552,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,0e0ef2f9fbd21ef2,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,87448287e44051f2,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,bca66363f5f80680,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,3c45e1b248d7af18,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,89740d494277e954,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,ca78d269a8b44351,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,583a998af2303274,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,eb26c2c50a51ecfa,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,7e47c39f6ef61508,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,d129318a390a7cbf,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,23e76771e7d02c50,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,2a6fe2a2671d4b03,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,Medium,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,f5f74b111eebaf52,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,db87125d0481ae63,False,1,,,,,,d7b43fdf8ba8,,,,Excessive NXDOMAIN DNS Queries,High,Closed,true_positive,2026-11-27T08:37:43Z,analyst-1,sdffffffffsweweedf
+,,False,,81fed6209a292f17,False,1,,,,,,d7b43fdf8ba8,,,,ML High Threat Score,Medium,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee
+,,False,,8dc51edfde60b41f,False,1,,,,,,d7b43fdf8ba8,,,,ML High Threat Score,High,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee
+,,False,,2d9458dbc089167b,False,1,,,,,,d7b43fdf8ba8,,,,Z-score Statistical Detection - query_length,High,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee
+,,False,,d3b0a2e703551631,False,1,,,,,,d7b43fdf8ba8,,,,DNS Tunneling Detection,High,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee
+,,False,,95e3b75d807f89b5,False,1,,,,,,d7b43fdf8ba8,,,,ML High Threat Score,High,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee
+,,False,,194e340cd73420dc,False,1,,,,,,d7b43fdf8ba8,,,,DNS Tunneling Detection,High,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee
+,,False,,fc206ff45fbabf44,False,1,,,,,,d7b43fdf8ba8,,,,DNS Tunneling Detection,High,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee
+,,False,,597c84e7439034eb,False,1,,,,,,d7b43fdf8ba8,,,,ML High Threat Score,High,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee
+,,False,,e721418e0441c43a,False,1,,,,,,d7b43fdf8ba8,,,,Deep Subdomain Detection,High,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee
+,,False,,1b239a8bb378082b,False,1,,,,,,d7b43fdf8ba8,,,,Deep Subdomain Detection,High,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee
+,,False,,687350f2f857c56c,False,1,,,,,,d7b43fdf8ba8,,,,DNS Tunneling Detection,Medium,Closed,true_positive,2026-12-01T06:55:08Z,analyst-1,hjasgxssyyiksee

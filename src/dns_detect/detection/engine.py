@@ -758,26 +758,51 @@ class RuleBasedDNSDetector:
         if len(deep_df) == 0:
             return []
 
-        grouped = deep_df.groupby('domain').agg(
+        # Each query in this group already carries its query type and ML scores (the ML bridge
+        # runs before detection), so the alert can show them instead of N/A. The anomaly
+        # (z-score) column is added by a later stage, so it stays with the Z-score alerts.
+        agg_spec = dict(
             sample_clients=('client_ip', lambda x: list(set(x))[:5]),
+            client_count=('client_ip', 'nunique'),
             subdomain_depth=('subdomain_depth', 'first'),
             timestamp=('timestamp', 'first'),
-        ).reset_index()
+        )
+        if 'query_type' in deep_df.columns:
+            agg_spec['query_types'] = ('query_type', lambda x: list(dict.fromkeys(
+                str(v) for v in x if v is not None and v == v and str(v) != '')))
+        if 'ml_combined_score' in deep_df.columns:
+            agg_spec['ml_combined_score'] = ('ml_combined_score', 'max')
+        if 'ml_threat_score' in deep_df.columns:
+            agg_spec['ml_threat_score'] = ('ml_threat_score', 'max')
+        grouped = deep_df.groupby('domain').agg(**agg_spec).reset_index()
 
         grouped, dropped = _prioritise(grouped, ['subdomain_depth'], ALERT_CAPS['rule4'])
         alerts = []
         for _, row in grouped.iterrows():
+            clients = row['sample_clients'][:5]
+            # One client → show its real IP; several → "multiple" (the sample list has them).
+            client_ip = clients[0] if int(row.get('client_count') or 0) == 1 and clients else 'multiple'
+            query_types = list(row['query_types']) if 'query_types' in grouped.columns and isinstance(
+                row.get('query_types'), (list, tuple)) else []
+            details = {
+                'subdomain_depth': int(row['subdomain_depth']),
+                'threshold':       depth_threshold,
+                'sample_clients':  clients,
+            }
+            # Dominant query type in the column; the full set stays in the evidence.
+            if query_types:
+                details['query_type'] = query_types[0]
+                details['query_types'] = query_types
+            for key in ('ml_combined_score', 'ml_threat_score'):
+                if key in grouped.columns and row.get(key) is not None and row[key] == row[key]:
+                    details[key] = float(row[key])
             alert = self.create_alert(
                 rule_name   = self.subdomain_rule['name'],
                 rule_source = self.subdomain_rule['source'],
                 severity    = classify_alert('deep_subdomain', row),
-                client_ip   = 'multiple',
+                client_ip   = client_ip,
                 domain      = row['domain'],
-                details     = {
-                    'subdomain_depth': int(row['subdomain_depth']),
-                    'threshold':       depth_threshold,
-                    'sample_clients':  row['sample_clients'][:5],
-                },
+                details     = details,
                 description = (f"Deep subdomain structure: {row['domain']} "
                                f"({row['subdomain_depth']} levels)"),
                 tactics     = self.subdomain_rule['tactics'],

@@ -580,11 +580,14 @@ class RuleBasedDNSDetector:
             return []
 
         nxdomain_df['time_window'] = nxdomain_df['timestamp'].dt.floor('15min')
-        grouped = nxdomain_df.groupby(['client_ip', 'time_window']).agg(
+        nx_agg = dict(
             nxdomain_count=('domain', 'count'),
             unique_domains=('domain', 'nunique'),
-            sample_domains=('domain', lambda x: list(x)[:20])
-        ).reset_index()
+            sample_domains=('domain', lambda x: list(x)[:20]),
+        )
+        if '_max_abs_zscore' in nxdomain_df.columns:
+            nx_agg['anomaly_zscore'] = ('_max_abs_zscore', 'max')
+        grouped = nxdomain_df.groupby(['client_ip', 'time_window']).agg(**nx_agg).reset_index()
 
         threshold = self.nxdomain_rule['threshold']
         alerts_df = grouped[grouped['nxdomain_count'] > threshold]
@@ -607,6 +610,9 @@ class RuleBasedDNSDetector:
                     'threshold':      threshold,
                     'time_window':    row['time_window'].isoformat(),
                     'sample_domains': row['sample_domains'][:10],
+                    **({'zscore': float(row['anomaly_zscore'])}
+                       if 'anomaly_zscore' in grouped.columns and row.get('anomaly_zscore') is not None
+                       and row['anomaly_zscore'] == row['anomaly_zscore'] else {}),
                 },
                 description = (f"Client {row['client_ip']} generated {row['nxdomain_count']} "
                                f"NXDOMAIN responses in 15 minutes (threshold: {threshold})"),
@@ -774,6 +780,8 @@ class RuleBasedDNSDetector:
             agg_spec['ml_combined_score'] = ('ml_combined_score', 'max')
         if 'ml_threat_score' in deep_df.columns:
             agg_spec['ml_threat_score'] = ('ml_threat_score', 'max')
+        if 'subdomain_depth_zscore' in deep_df.columns:
+            agg_spec['depth_zscore'] = ('subdomain_depth_zscore', lambda x: max(x, key=abs, default=None))
         grouped = deep_df.groupby('domain').agg(**agg_spec).reset_index()
 
         grouped, dropped = _prioritise(grouped, ['subdomain_depth'], ALERT_CAPS['rule4'])
@@ -796,6 +804,9 @@ class RuleBasedDNSDetector:
             for key in ('ml_combined_score', 'ml_threat_score'):
                 if key in grouped.columns and row.get(key) is not None and row[key] == row[key]:
                     details[key] = float(row[key])
+            if 'depth_zscore' in grouped.columns and row.get('depth_zscore') is not None \
+                    and row['depth_zscore'] == row['depth_zscore']:
+                details['zscore'] = float(row['depth_zscore'])  # Anomaly column
             alert = self.create_alert(
                 rule_name   = self.subdomain_rule['name'],
                 rule_source = self.subdomain_rule['source'],
@@ -1030,22 +1041,32 @@ class RuleBasedDNSDetector:
         self.stats['total_queries_analyzed'] = len(df)
         all_alerts = []
 
-        # Original rules (unchanged)
+        # Compute statistical z-scores first, so the rule-based alerts (NXDOMAIN, deep subdomain)
+        # can also show an Anomaly value, not just the dedicated Z-score alerts.
+        zscore_features = []
+        if self.zscore_detector and self.zscore_detector.baseline_stats:
+            zscore_features = [f for f in ['entropy', 'query_length', 'subdomain_depth'] if f in df.columns]
+            if zscore_features:
+                df = self.zscore_detector.detect_anomalies(df, zscore_features)
+                # Row-wise strongest anomaly across features, for rules that aren't per-feature.
+                import numpy as _np
+                cols = [f'{f}_zscore' for f in zscore_features if f'{f}_zscore' in df.columns]
+                if cols:
+                    df['_max_abs_zscore'] = df[cols].abs().max(axis=1)
+
+        # Original rules (now able to read the z-score columns above)
         all_alerts.extend(self.rule1_excessive_nxdomain(df))
         all_alerts.extend(self.rule2_multiple_clients_same_error(df))
         all_alerts.extend(self.rule3_dns_tunneling_detection(df))
         all_alerts.extend(self.rule4_deep_subdomain_detection(df))
 
-        # Z-score (unchanged)
-        if self.zscore_detector and self.zscore_detector.baseline_stats:
+        # Dedicated Z-score alerts (reuse the columns computed above)
+        if zscore_features:
             print(f"\n🔍 [Z-score] Running: Statistical Anomaly Detection")
-            zscore_features = [f for f in ['entropy', 'query_length', 'subdomain_depth'] if f in df.columns]
-            if zscore_features:
-                df_z         = self.zscore_detector.detect_anomalies(df, zscore_features)
-                zscore_alerts = self.zscore_detector.get_anomaly_alerts(df_z, zscore_features, source_file)
-                zscore_alerts = self._cap_zscore(zscore_alerts)
-                all_alerts.extend(zscore_alerts)
-                print(f"   🚨 Statistical alerts: {len(zscore_alerts)}")
+            zscore_alerts = self.zscore_detector.get_anomaly_alerts(df, zscore_features, source_file)
+            zscore_alerts = self._cap_zscore(zscore_alerts)
+            all_alerts.extend(zscore_alerts)
+            print(f"   🚨 Statistical alerts: {len(zscore_alerts)}")
 
         # NEW: ML rules
         all_alerts.extend(self.rule5_ml_attack_detection(df))

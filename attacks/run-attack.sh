@@ -93,9 +93,9 @@ echo
 # Skipped with NO_CONFIRM=1. Used by the scenarios that aim for a full severity spread.
 make_critical() {
   local exfil="exfil.$DOMAIN"
-  echo "    exfiltration beacon under $exfil → Critical (once confirmed)"
-  ./attack "$DNS_SERVER" "beacon.c2.$exfil" -p "$PORT" -t 2 -r 200 -d 10 \
-      --random-subdomains -w "$SUBS" "${SPOOF_ARGS[@]}" || true
+  local target="beacon.c2.data.$exfil"   # one fixed deep name (not a flood), so Critical stays a handful
+  echo "    exfiltration beacon to $target → Critical (once confirmed)"
+  ./attack "$DNS_SERVER" "$target" -p "$PORT" -t 1 -r 20 -d 4 "${SPOOF_ARGS[@]}" || true
   if [ "${NO_CONFIRM:-0}" != "1" ]; then
     echo "[*] recording the confirmed-impact incident for $exfil (→ Critical)"
     python3 "$HERE_REPO/scripts/confirm_impact.py" add "$exfil" --kind exfiltration \

@@ -5,8 +5,8 @@
       "source": "analyst",
       "status": "confirmed",
       "kind": "exfiltration",
-      "evidence": "severity-demo: beaconing + data egress observed under exfil.mptc.gov.kh",
-      "at": "2026-12-11T05:55:34Z"
+      "evidence": "simulation: beaconing + data egress observed under exfil.mptc.gov.kh",
+      "at": "2026-12-11T11:40:52Z"
     }
   ]
 }

@@ -114,3 +114,23 @@ def test_deep_subdomain_marks_multiple_clients():
     det = engine.RuleBasedDNSDetector()
     deep = _per_query(det.rule4_deep_subdomain_detection(df), "Deep Subdomain")
     assert deep and deep[0]["client_ip"] == "multiple"
+
+
+def test_deep_subdomain_and_nxdomain_carry_an_anomaly_zscore():
+    # Deep names + NXDOMAIN responses from one client, with a z-score baseline built first.
+    rows = [{"timestamp": f"2026-12-06 08:{i%15:02d}:{i%60:02d}", "client_ip": "172.18.0.1",
+             "domain": f"a.b.c.d.e.f{i}.mptc.gov.kh", "query_type": "A",
+             "query_length": 40 + i, "entropy": 4.2, "subdomain_depth": 7,
+             "response_code": "NxDomain", "row_id": i} for i in range(300)]
+    df = pd.DataFrame(rows)
+    df["timestamp"] = pd.to_datetime(df["timestamp"])
+    z = engine.ZScoreDetector(zscore_threshold=2.0)
+    z.build_baseline(df, ["entropy", "query_length", "subdomain_depth"])
+    det = engine.RuleBasedDNSDetector(zscore_detector=z)
+    alerts = det.run_detection(df)
+
+    deep = _per_query(alerts, "Deep Subdomain")
+    assert deep and all((a.get("details") or {}).get("zscore") is not None for a in deep)
+    nx = [a for a in alerts if a["rule_name"].startswith("Excessive NXDOMAIN")
+          and not (a.get("details") or {}).get("overflow")]
+    assert nx and all((a.get("details") or {}).get("zscore") is not None for a in nx)

@@ -596,6 +596,27 @@ func TestCustomerSignInAndRevocation(t *testing.T) {
 	if rec := httptest.NewRecorder(); func() int { g.ServeHTTP(rec, post); return rec.Code }() != 403 {
 		t.Error("customer could change an alert")
 	}
+	// Triage case actions on the customer's own domain are open (claim/escalate/close/...).
+	// The backend still enforces Tier guardrails and domain scope; the gateway must not 403.
+	triagePost := httptest.NewRequest(http.MethodPost, "http://localhost/api/triage/case/c-000000000000/escalate", strings.NewReader(`{"actor":"customer-ounnha"}`))
+	triagePost.Host = "localhost"
+	triagePost.Header.Set("Origin", "http://localhost")
+	triagePost.Header.Set("Content-Type", "application/json")
+	triagePost.AddCookie(cookie)
+	if rec := httptest.NewRecorder(); func() int { g.ServeHTTP(rec, triagePost); return rec.Code }() == 403 {
+		t.Error("customer blocked from triage case action on their own domain")
+	}
+	// But Tier-2 approvals and shift handovers stay analyst-only for customers.
+	for _, path := range []string{"/api/triage/requests/r1/approve", "/api/triage/handover/ack"} {
+		req := httptest.NewRequest(http.MethodPost, "http://localhost"+path, strings.NewReader(`{"actor":"customer-ounnha"}`))
+		req.Host = "localhost"
+		req.Header.Set("Origin", "http://localhost")
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(cookie)
+		if rec := httptest.NewRecorder(); func() int { g.ServeHTTP(rec, req); return rec.Code }() != 403 {
+			t.Errorf("customer reached analyst-only triage route %s", path)
+		}
+	}
 	// The private verification routes are never reachable from a browser, signed in or not.
 	if rec := get("/api/customer-login/check"); rec.Code != 404 {
 		t.Fatalf("customer-login route exposed: %d", rec.Code)
@@ -621,5 +642,23 @@ func TestCustomerSignInIsOffByDefault(t *testing.T) {
 	g.customerLogin = false
 	if w := customerLoginPost(g, "Ounnha", "CustomerPass!123", "DNSG-AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-0000-1111"); w.Code != 401 {
 		t.Fatalf("customer login while disabled: %d", w.Code)
+	}
+}
+
+func TestSlowRouteOnlyMatchesModelPromoteAndRollback(t *testing.T) {
+	cases := map[string]bool{
+		"POST /training/api/models/v10/promote": true,
+		"POST /api/models/rollback":             true,
+		"GET /training/api/models/v10/promote":  false,
+		"POST /training/api/models/v10":         false,
+		"POST /api/alerts/promote":              false,
+		"POST /api/models/v10/promote/extra":    false,
+	}
+	for spec, want := range cases {
+		parts := strings.SplitN(spec, " ", 2)
+		r := httptest.NewRequest(parts[0], parts[1], nil)
+		if got := slowRoute(r); got != want {
+			t.Errorf("slowRoute(%s) = %v, want %v", spec, got, want)
+		}
 	}
 }

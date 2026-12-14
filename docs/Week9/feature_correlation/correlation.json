@@ -1,0 +1,2025 @@
+{
+  "threshold": 0.7,
+  "features": [
+    "query_length",
+    "query_entropy",
+    "has_digits",
+    "subdomain_count",
+    "longest_label",
+    "digit_ratio",
+    "unique_char_ratio",
+    "uniq_subdomains_5m",
+    "uniq_ratio_5m",
+    "info_chars_per_min",
+    "nxdomain_share_5m",
+    "qpm_client_5m",
+    "iat_std_5m",
+    "bigram_logprob"
+  ],
+  "rows": {
+    "all": 320623,
+    "benign": 150503,
+    "attack": 170120
+  },
+  "views": {
+    "all": {
+      "spearman": {
+        "query_length": {
+          "query_length": 1.0,
+          "query_entropy": 0.837,
+          "has_digits": 0.629,
+          "subdomain_count": 0.757,
+          "longest_label": 0.949,
+          "digit_ratio": 0.667,
+          "unique_char_ratio": -0.945,
+          "uniq_subdomains_5m": 0.609,
+          "uniq_ratio_5m": 0.677,
+          "info_chars_per_min": 0.716,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.022,
+          "iat_std_5m": 0.619,
+          "bigram_logprob": -0.403
+        },
+        "query_entropy": {
+          "query_length": 0.837,
+          "query_entropy": 1.0,
+          "has_digits": 0.636,
+          "subdomain_count": 0.804,
+          "longest_label": 0.768,
+          "digit_ratio": 0.503,
+          "unique_char_ratio": -0.709,
+          "uniq_subdomains_5m": 0.625,
+          "uniq_ratio_5m": 0.573,
+          "info_chars_per_min": 0.689,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.067,
+          "iat_std_5m": 0.561,
+          "bigram_logprob": -0.456
+        },
+        "has_digits": {
+          "query_length": 0.629,
+          "query_entropy": 0.636,
+          "has_digits": 1.0,
+          "subdomain_count": 0.583,
+          "longest_label": 0.587,
+          "digit_ratio": 0.751,
+          "unique_char_ratio": -0.548,
+          "uniq_subdomains_5m": 0.637,
+          "uniq_ratio_5m": 0.529,
+          "info_chars_per_min": 0.643,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.226,
+          "iat_std_5m": 0.502,
+          "bigram_logprob": -0.41
+        },
+        "subdomain_count": {
+          "query_length": 0.757,
+          "query_entropy": 0.804,
+          "has_digits": 0.583,
+          "subdomain_count": 1.0,
+          "longest_label": 0.633,
+          "digit_ratio": 0.35,
+          "unique_char_ratio": -0.714,
+          "uniq_subdomains_5m": 0.787,
+          "uniq_ratio_5m": 0.631,
+          "info_chars_per_min": 0.852,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.25,
+          "iat_std_5m": 0.455,
+          "bigram_logprob": -0.542
+        },
+        "longest_label": {
+          "query_length": 0.949,
+          "query_entropy": 0.768,
+          "has_digits": 0.587,
+          "subdomain_count": 0.633,
+          "longest_label": 1.0,
+          "digit_ratio": 0.668,
+          "unique_char_ratio": -0.928,
+          "uniq_subdomains_5m": 0.531,
+          "uniq_ratio_5m": 0.641,
+          "info_chars_per_min": 0.625,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.067,
+          "iat_std_5m": 0.608,
+          "bigram_logprob": -0.363
+        },
+        "digit_ratio": {
+          "query_length": 0.667,
+          "query_entropy": 0.503,
+          "has_digits": 0.751,
+          "subdomain_count": 0.35,
+          "longest_label": 0.668,
+          "digit_ratio": 1.0,
+          "unique_char_ratio": -0.637,
+          "uniq_subdomains_5m": 0.353,
+          "uniq_ratio_5m": 0.466,
+          "info_chars_per_min": 0.406,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.068,
+          "iat_std_5m": 0.597,
+          "bigram_logprob": -0.111
+        },
+        "unique_char_ratio": {
+          "query_length": -0.945,
+          "query_entropy": -0.709,
+          "has_digits": -0.548,
+          "subdomain_count": -0.714,
+          "longest_label": -0.928,
+          "digit_ratio": -0.637,
+          "unique_char_ratio": 1.0,
+          "uniq_subdomains_5m": -0.538,
+          "uniq_ratio_5m": -0.643,
+          "info_chars_per_min": -0.643,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.092,
+          "iat_std_5m": -0.641,
+          "bigram_logprob": 0.326
+        },
+        "uniq_subdomains_5m": {
+          "query_length": 0.609,
+          "query_entropy": 0.625,
+          "has_digits": 0.637,
+          "subdomain_count": 0.787,
+          "longest_label": 0.531,
+          "digit_ratio": 0.353,
+          "unique_char_ratio": -0.538,
+          "uniq_subdomains_5m": 1.0,
+          "uniq_ratio_5m": 0.696,
+          "info_chars_per_min": 0.969,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.516,
+          "iat_std_5m": 0.405,
+          "bigram_logprob": -0.494
+        },
+        "uniq_ratio_5m": {
+          "query_length": 0.677,
+          "query_entropy": 0.573,
+          "has_digits": 0.529,
+          "subdomain_count": 0.631,
+          "longest_label": 0.641,
+          "digit_ratio": 0.466,
+          "unique_char_ratio": -0.643,
+          "uniq_subdomains_5m": 0.696,
+          "uniq_ratio_5m": 1.0,
+          "info_chars_per_min": 0.729,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.035,
+          "iat_std_5m": 0.492,
+          "bigram_logprob": -0.545
+        },
+        "info_chars_per_min": {
+          "query_length": 0.716,
+          "query_entropy": 0.689,
+          "has_digits": 0.643,
+          "subdomain_count": 0.852,
+          "longest_label": 0.625,
+          "digit_ratio": 0.406,
+          "unique_char_ratio": -0.643,
+          "uniq_subdomains_5m": 0.969,
+          "uniq_ratio_5m": 0.729,
+          "info_chars_per_min": 1.0,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.464,
+          "iat_std_5m": 0.405,
+          "bigram_logprob": -0.55
+        },
+        "nxdomain_share_5m": {
+          "query_length": null,
+          "query_entropy": null,
+          "has_digits": null,
+          "subdomain_count": null,
+          "longest_label": null,
+          "digit_ratio": null,
+          "unique_char_ratio": null,
+          "uniq_subdomains_5m": null,
+          "uniq_ratio_5m": null,
+          "info_chars_per_min": null,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": null,
+          "iat_std_5m": null,
+          "bigram_logprob": null
+        },
+        "qpm_client_5m": {
+          "query_length": -0.022,
+          "query_entropy": 0.067,
+          "has_digits": 0.226,
+          "subdomain_count": 0.25,
+          "longest_label": -0.067,
+          "digit_ratio": -0.068,
+          "unique_char_ratio": 0.092,
+          "uniq_subdomains_5m": 0.516,
+          "uniq_ratio_5m": 0.035,
+          "info_chars_per_min": 0.464,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 1.0,
+          "iat_std_5m": -0.231,
+          "bigram_logprob": -0.275
+        },
+        "iat_std_5m": {
+          "query_length": 0.619,
+          "query_entropy": 0.561,
+          "has_digits": 0.502,
+          "subdomain_count": 0.455,
+          "longest_label": 0.608,
+          "digit_ratio": 0.597,
+          "unique_char_ratio": -0.641,
+          "uniq_subdomains_5m": 0.405,
+          "uniq_ratio_5m": 0.492,
+          "info_chars_per_min": 0.405,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.231,
+          "iat_std_5m": 1.0,
+          "bigram_logprob": -0.064
+        },
+        "bigram_logprob": {
+          "query_length": -0.403,
+          "query_entropy": -0.456,
+          "has_digits": -0.41,
+          "subdomain_count": -0.542,
+          "longest_label": -0.363,
+          "digit_ratio": -0.111,
+          "unique_char_ratio": 0.326,
+          "uniq_subdomains_5m": -0.494,
+          "uniq_ratio_5m": -0.545,
+          "info_chars_per_min": -0.55,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.275,
+          "iat_std_5m": -0.064,
+          "bigram_logprob": 1.0
+        }
+      },
+      "strong_pairs": [
+        [
+          "uniq_subdomains_5m",
+          "info_chars_per_min",
+          0.969
+        ],
+        [
+          "query_length",
+          "longest_label",
+          0.949
+        ],
+        [
+          "query_length",
+          "unique_char_ratio",
+          -0.945
+        ],
+        [
+          "longest_label",
+          "unique_char_ratio",
+          -0.928
+        ],
+        [
+          "subdomain_count",
+          "info_chars_per_min",
+          0.852
+        ],
+        [
+          "query_length",
+          "query_entropy",
+          0.837
+        ],
+        [
+          "query_entropy",
+          "subdomain_count",
+          0.804
+        ],
+        [
+          "subdomain_count",
+          "uniq_subdomains_5m",
+          0.787
+        ],
+        [
+          "query_entropy",
+          "longest_label",
+          0.768
+        ],
+        [
+          "query_length",
+          "subdomain_count",
+          0.757
+        ],
+        [
+          "has_digits",
+          "digit_ratio",
+          0.751
+        ],
+        [
+          "uniq_ratio_5m",
+          "info_chars_per_min",
+          0.729
+        ],
+        [
+          "query_length",
+          "info_chars_per_min",
+          0.716
+        ],
+        [
+          "subdomain_count",
+          "unique_char_ratio",
+          -0.714
+        ],
+        [
+          "query_entropy",
+          "unique_char_ratio",
+          -0.709
+        ]
+      ],
+      "groups": [
+        [
+          "query_length",
+          "query_entropy",
+          "longest_label",
+          "unique_char_ratio"
+        ],
+        [
+          "subdomain_count",
+          "uniq_subdomains_5m",
+          "info_chars_per_min"
+        ],
+        [
+          "has_digits",
+          "digit_ratio"
+        ],
+        [
+          "uniq_ratio_5m"
+        ],
+        [
+          "qpm_client_5m"
+        ],
+        [
+          "iat_std_5m"
+        ],
+        [
+          "bigram_logprob"
+        ]
+      ],
+      "constant": [
+        "nxdomain_share_5m"
+      ],
+      "pearson": {
+        "query_length": {
+          "query_length": 1.0,
+          "query_entropy": 0.717,
+          "has_digits": 0.414,
+          "subdomain_count": 0.755,
+          "longest_label": 0.863,
+          "digit_ratio": 0.368,
+          "unique_char_ratio": -0.819,
+          "uniq_subdomains_5m": -0.008,
+          "uniq_ratio_5m": 0.548,
+          "info_chars_per_min": 0.441,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.135,
+          "iat_std_5m": 0.056,
+          "bigram_logprob": -0.75
+        },
+        "query_entropy": {
+          "query_length": 0.717,
+          "query_entropy": 1.0,
+          "has_digits": 0.651,
+          "subdomain_count": 0.834,
+          "longest_label": 0.673,
+          "digit_ratio": 0.282,
+          "unique_char_ratio": -0.773,
+          "uniq_subdomains_5m": 0.273,
+          "uniq_ratio_5m": 0.612,
+          "info_chars_per_min": 0.451,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.128,
+          "iat_std_5m": 0.133,
+          "bigram_logprob": -0.595
+        },
+        "has_digits": {
+          "query_length": 0.414,
+          "query_entropy": 0.651,
+          "has_digits": 1.0,
+          "subdomain_count": 0.568,
+          "longest_label": 0.488,
+          "digit_ratio": 0.569,
+          "unique_char_ratio": -0.547,
+          "uniq_subdomains_5m": 0.334,
+          "uniq_ratio_5m": 0.541,
+          "info_chars_per_min": 0.402,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.244,
+          "iat_std_5m": 0.137,
+          "bigram_logprob": -0.357
+        },
+        "subdomain_count": {
+          "query_length": 0.755,
+          "query_entropy": 0.834,
+          "has_digits": 0.568,
+          "subdomain_count": 1.0,
+          "longest_label": 0.589,
+          "digit_ratio": 0.217,
+          "unique_char_ratio": -0.802,
+          "uniq_subdomains_5m": 0.39,
+          "uniq_ratio_5m": 0.629,
+          "info_chars_per_min": 0.615,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.264,
+          "iat_std_5m": 0.083,
+          "bigram_logprob": -0.558
+        },
+        "longest_label": {
+          "query_length": 0.863,
+          "query_entropy": 0.673,
+          "has_digits": 0.488,
+          "subdomain_count": 0.589,
+          "longest_label": 1.0,
+          "digit_ratio": 0.663,
+          "unique_char_ratio": -0.865,
+          "uniq_subdomains_5m": -0.101,
+          "uniq_ratio_5m": 0.536,
+          "info_chars_per_min": 0.266,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.246,
+          "iat_std_5m": 0.158,
+          "bigram_logprob": -0.555
+        },
+        "digit_ratio": {
+          "query_length": 0.368,
+          "query_entropy": 0.282,
+          "has_digits": 0.569,
+          "subdomain_count": 0.217,
+          "longest_label": 0.663,
+          "digit_ratio": 1.0,
+          "unique_char_ratio": -0.507,
+          "uniq_subdomains_5m": -0.154,
+          "uniq_ratio_5m": 0.346,
+          "info_chars_per_min": 0.05,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.26,
+          "iat_std_5m": 0.176,
+          "bigram_logprob": -0.036
+        },
+        "unique_char_ratio": {
+          "query_length": -0.819,
+          "query_entropy": -0.773,
+          "has_digits": -0.547,
+          "subdomain_count": -0.802,
+          "longest_label": -0.865,
+          "digit_ratio": -0.507,
+          "unique_char_ratio": 1.0,
+          "uniq_subdomains_5m": -0.154,
+          "uniq_ratio_5m": -0.634,
+          "info_chars_per_min": -0.449,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.002,
+          "iat_std_5m": -0.152,
+          "bigram_logprob": 0.502
+        },
+        "uniq_subdomains_5m": {
+          "query_length": -0.008,
+          "query_entropy": 0.273,
+          "has_digits": 0.334,
+          "subdomain_count": 0.39,
+          "longest_label": -0.101,
+          "digit_ratio": -0.154,
+          "unique_char_ratio": -0.154,
+          "uniq_subdomains_5m": 1.0,
+          "uniq_ratio_5m": 0.475,
+          "info_chars_per_min": 0.816,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.941,
+          "iat_std_5m": -0.083,
+          "bigram_logprob": -0.105
+        },
+        "uniq_ratio_5m": {
+          "query_length": 0.548,
+          "query_entropy": 0.612,
+          "has_digits": 0.541,
+          "subdomain_count": 0.629,
+          "longest_label": 0.536,
+          "digit_ratio": 0.346,
+          "unique_char_ratio": -0.634,
+          "uniq_subdomains_5m": 0.475,
+          "uniq_ratio_5m": 1.0,
+          "info_chars_per_min": 0.61,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.292,
+          "iat_std_5m": 0.072,
+          "bigram_logprob": -0.543
+        },
+        "info_chars_per_min": {
+          "query_length": 0.441,
+          "query_entropy": 0.451,
+          "has_digits": 0.402,
+          "subdomain_count": 0.615,
+          "longest_label": 0.266,
+          "digit_ratio": 0.05,
+          "unique_char_ratio": -0.449,
+          "uniq_subdomains_5m": 0.816,
+          "uniq_ratio_5m": 0.61,
+          "info_chars_per_min": 1.0,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.717,
+          "iat_std_5m": -0.069,
+          "bigram_logprob": -0.372
+        },
+        "nxdomain_share_5m": {
+          "query_length": null,
+          "query_entropy": null,
+          "has_digits": null,
+          "subdomain_count": null,
+          "longest_label": null,
+          "digit_ratio": null,
+          "unique_char_ratio": null,
+          "uniq_subdomains_5m": null,
+          "uniq_ratio_5m": null,
+          "info_chars_per_min": null,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": null,
+          "iat_std_5m": null,
+          "bigram_logprob": null
+        },
+        "qpm_client_5m": {
+          "query_length": -0.135,
+          "query_entropy": 0.128,
+          "has_digits": 0.244,
+          "subdomain_count": 0.264,
+          "longest_label": -0.246,
+          "digit_ratio": -0.26,
+          "unique_char_ratio": 0.002,
+          "uniq_subdomains_5m": 0.941,
+          "uniq_ratio_5m": 0.292,
+          "info_chars_per_min": 0.717,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 1.0,
+          "iat_std_5m": -0.117,
+          "bigram_logprob": -0.022
+        },
+        "iat_std_5m": {
+          "query_length": 0.056,
+          "query_entropy": 0.133,
+          "has_digits": 0.137,
+          "subdomain_count": 0.083,
+          "longest_label": 0.158,
+          "digit_ratio": 0.176,
+          "unique_char_ratio": -0.152,
+          "uniq_subdomains_5m": -0.083,
+          "uniq_ratio_5m": 0.072,
+          "info_chars_per_min": -0.069,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.117,
+          "iat_std_5m": 1.0,
+          "bigram_logprob": -0.008
+        },
+        "bigram_logprob": {
+          "query_length": -0.75,
+          "query_entropy": -0.595,
+          "has_digits": -0.357,
+          "subdomain_count": -0.558,
+          "longest_label": -0.555,
+          "digit_ratio": -0.036,
+          "unique_char_ratio": 0.502,
+          "uniq_subdomains_5m": -0.105,
+          "uniq_ratio_5m": -0.543,
+          "info_chars_per_min": -0.372,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.022,
+          "iat_std_5m": -0.008,
+          "bigram_logprob": 1.0
+        }
+      }
+    },
+    "benign": {
+      "spearman": {
+        "query_length": {
+          "query_length": 1.0,
+          "query_entropy": 0.927,
+          "has_digits": 0.477,
+          "subdomain_count": 0.827,
+          "longest_label": 0.94,
+          "digit_ratio": 0.523,
+          "unique_char_ratio": -0.89,
+          "uniq_subdomains_5m": 0.823,
+          "uniq_ratio_5m": 0.553,
+          "info_chars_per_min": 0.839,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.263,
+          "iat_std_5m": 0.762,
+          "bigram_logprob": 0.254
+        },
+        "query_entropy": {
+          "query_length": 0.927,
+          "query_entropy": 1.0,
+          "has_digits": 0.543,
+          "subdomain_count": 0.764,
+          "longest_label": 0.906,
+          "digit_ratio": 0.581,
+          "unique_char_ratio": -0.708,
+          "uniq_subdomains_5m": 0.775,
+          "uniq_ratio_5m": 0.446,
+          "info_chars_per_min": 0.792,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.215,
+          "iat_std_5m": 0.737,
+          "bigram_logprob": 0.204
+        },
+        "has_digits": {
+          "query_length": 0.477,
+          "query_entropy": 0.543,
+          "has_digits": 1.0,
+          "subdomain_count": 0.461,
+          "longest_label": 0.471,
+          "digit_ratio": 0.931,
+          "unique_char_ratio": -0.39,
+          "uniq_subdomains_5m": 0.503,
+          "uniq_ratio_5m": 0.174,
+          "info_chars_per_min": 0.516,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.09,
+          "iat_std_5m": 0.488,
+          "bigram_logprob": 0.015
+        },
+        "subdomain_count": {
+          "query_length": 0.827,
+          "query_entropy": 0.764,
+          "has_digits": 0.461,
+          "subdomain_count": 1.0,
+          "longest_label": 0.664,
+          "digit_ratio": 0.502,
+          "unique_char_ratio": -0.84,
+          "uniq_subdomains_5m": 0.917,
+          "uniq_ratio_5m": 0.726,
+          "info_chars_per_min": 0.926,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.339,
+          "iat_std_5m": 0.831,
+          "bigram_logprob": 0.287
+        },
+        "longest_label": {
+          "query_length": 0.94,
+          "query_entropy": 0.906,
+          "has_digits": 0.471,
+          "subdomain_count": 0.664,
+          "longest_label": 1.0,
+          "digit_ratio": 0.526,
+          "unique_char_ratio": -0.81,
+          "uniq_subdomains_5m": 0.706,
+          "uniq_ratio_5m": 0.361,
+          "info_chars_per_min": 0.724,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.194,
+          "iat_std_5m": 0.671,
+          "bigram_logprob": 0.21
+        },
+        "digit_ratio": {
+          "query_length": 0.523,
+          "query_entropy": 0.581,
+          "has_digits": 0.931,
+          "subdomain_count": 0.502,
+          "longest_label": 0.526,
+          "digit_ratio": 1.0,
+          "unique_char_ratio": -0.453,
+          "uniq_subdomains_5m": 0.57,
+          "uniq_ratio_5m": 0.17,
+          "info_chars_per_min": 0.582,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.081,
+          "iat_std_5m": 0.53,
+          "bigram_logprob": 0.165
+        },
+        "unique_char_ratio": {
+          "query_length": -0.89,
+          "query_entropy": -0.708,
+          "has_digits": -0.39,
+          "subdomain_count": -0.84,
+          "longest_label": -0.81,
+          "digit_ratio": -0.453,
+          "unique_char_ratio": 1.0,
+          "uniq_subdomains_5m": -0.825,
+          "uniq_ratio_5m": -0.595,
+          "info_chars_per_min": -0.837,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.285,
+          "iat_std_5m": -0.748,
+          "bigram_logprob": -0.301
+        },
+        "uniq_subdomains_5m": {
+          "query_length": 0.823,
+          "query_entropy": 0.775,
+          "has_digits": 0.503,
+          "subdomain_count": 0.917,
+          "longest_label": 0.706,
+          "digit_ratio": 0.57,
+          "unique_char_ratio": -0.825,
+          "uniq_subdomains_5m": 1.0,
+          "uniq_ratio_5m": 0.729,
+          "info_chars_per_min": 0.997,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.269,
+          "iat_std_5m": 0.864,
+          "bigram_logprob": 0.377
+        },
+        "uniq_ratio_5m": {
+          "query_length": 0.553,
+          "query_entropy": 0.446,
+          "has_digits": 0.174,
+          "subdomain_count": 0.726,
+          "longest_label": 0.361,
+          "digit_ratio": 0.17,
+          "unique_char_ratio": -0.595,
+          "uniq_subdomains_5m": 0.729,
+          "uniq_ratio_5m": 1.0,
+          "info_chars_per_min": 0.725,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.341,
+          "iat_std_5m": 0.589,
+          "bigram_logprob": 0.186
+        },
+        "info_chars_per_min": {
+          "query_length": 0.839,
+          "query_entropy": 0.792,
+          "has_digits": 0.516,
+          "subdomain_count": 0.926,
+          "longest_label": 0.724,
+          "digit_ratio": 0.582,
+          "unique_char_ratio": -0.837,
+          "uniq_subdomains_5m": 0.997,
+          "uniq_ratio_5m": 0.725,
+          "info_chars_per_min": 1.0,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.271,
+          "iat_std_5m": 0.864,
+          "bigram_logprob": 0.36
+        },
+        "nxdomain_share_5m": {
+          "query_length": null,
+          "query_entropy": null,
+          "has_digits": null,
+          "subdomain_count": null,
+          "longest_label": null,
+          "digit_ratio": null,
+          "unique_char_ratio": null,
+          "uniq_subdomains_5m": null,
+          "uniq_ratio_5m": null,
+          "info_chars_per_min": null,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": null,
+          "iat_std_5m": null,
+          "bigram_logprob": null
+        },
+        "qpm_client_5m": {
+          "query_length": -0.263,
+          "query_entropy": -0.215,
+          "has_digits": 0.09,
+          "subdomain_count": -0.339,
+          "longest_label": -0.194,
+          "digit_ratio": 0.081,
+          "unique_char_ratio": 0.285,
+          "uniq_subdomains_5m": -0.269,
+          "uniq_ratio_5m": -0.341,
+          "info_chars_per_min": -0.271,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 1.0,
+          "iat_std_5m": -0.323,
+          "bigram_logprob": -0.037
+        },
+        "iat_std_5m": {
+          "query_length": 0.762,
+          "query_entropy": 0.737,
+          "has_digits": 0.488,
+          "subdomain_count": 0.831,
+          "longest_label": 0.671,
+          "digit_ratio": 0.53,
+          "unique_char_ratio": -0.748,
+          "uniq_subdomains_5m": 0.864,
+          "uniq_ratio_5m": 0.589,
+          "info_chars_per_min": 0.864,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.323,
+          "iat_std_5m": 1.0,
+          "bigram_logprob": 0.252
+        },
+        "bigram_logprob": {
+          "query_length": 0.254,
+          "query_entropy": 0.204,
+          "has_digits": 0.015,
+          "subdomain_count": 0.287,
+          "longest_label": 0.21,
+          "digit_ratio": 0.165,
+          "unique_char_ratio": -0.301,
+          "uniq_subdomains_5m": 0.377,
+          "uniq_ratio_5m": 0.186,
+          "info_chars_per_min": 0.36,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.037,
+          "iat_std_5m": 0.252,
+          "bigram_logprob": 1.0
+        }
+      },
+      "strong_pairs": [
+        [
+          "uniq_subdomains_5m",
+          "info_chars_per_min",
+          0.997
+        ],
+        [
+          "query_length",
+          "longest_label",
+          0.94
+        ],
+        [
+          "has_digits",
+          "digit_ratio",
+          0.931
+        ],
+        [
+          "query_length",
+          "query_entropy",
+          0.927
+        ],
+        [
+          "subdomain_count",
+          "info_chars_per_min",
+          0.926
+        ],
+        [
+          "subdomain_count",
+          "uniq_subdomains_5m",
+          0.917
+        ],
+        [
+          "query_entropy",
+          "longest_label",
+          0.906
+        ],
+        [
+          "query_length",
+          "unique_char_ratio",
+          -0.89
+        ],
+        [
+          "uniq_subdomains_5m",
+          "iat_std_5m",
+          0.864
+        ],
+        [
+          "info_chars_per_min",
+          "iat_std_5m",
+          0.864
+        ],
+        [
+          "subdomain_count",
+          "unique_char_ratio",
+          -0.84
+        ],
+        [
+          "query_length",
+          "info_chars_per_min",
+          0.839
+        ],
+        [
+          "unique_char_ratio",
+          "info_chars_per_min",
+          -0.837
+        ],
+        [
+          "subdomain_count",
+          "iat_std_5m",
+          0.831
+        ],
+        [
+          "query_length",
+          "subdomain_count",
+          0.827
+        ],
+        [
+          "unique_char_ratio",
+          "uniq_subdomains_5m",
+          -0.825
+        ],
+        [
+          "query_length",
+          "uniq_subdomains_5m",
+          0.823
+        ],
+        [
+          "longest_label",
+          "unique_char_ratio",
+          -0.81
+        ],
+        [
+          "query_entropy",
+          "info_chars_per_min",
+          0.792
+        ],
+        [
+          "query_entropy",
+          "uniq_subdomains_5m",
+          0.775
+        ],
+        [
+          "query_entropy",
+          "subdomain_count",
+          0.764
+        ],
+        [
+          "query_length",
+          "iat_std_5m",
+          0.762
+        ],
+        [
+          "unique_char_ratio",
+          "iat_std_5m",
+          -0.748
+        ],
+        [
+          "query_entropy",
+          "iat_std_5m",
+          0.737
+        ],
+        [
+          "uniq_subdomains_5m",
+          "uniq_ratio_5m",
+          0.729
+        ],
+        [
+          "subdomain_count",
+          "uniq_ratio_5m",
+          0.726
+        ],
+        [
+          "uniq_ratio_5m",
+          "info_chars_per_min",
+          0.725
+        ],
+        [
+          "longest_label",
+          "info_chars_per_min",
+          0.724
+        ],
+        [
+          "query_entropy",
+          "unique_char_ratio",
+          -0.708
+        ],
+        [
+          "longest_label",
+          "uniq_subdomains_5m",
+          0.706
+        ]
+      ],
+      "groups": [
+        [
+          "query_length",
+          "query_entropy",
+          "subdomain_count",
+          "longest_label",
+          "unique_char_ratio",
+          "uniq_subdomains_5m",
+          "info_chars_per_min",
+          "iat_std_5m"
+        ],
+        [
+          "has_digits",
+          "digit_ratio"
+        ],
+        [
+          "uniq_ratio_5m"
+        ],
+        [
+          "qpm_client_5m"
+        ],
+        [
+          "bigram_logprob"
+        ]
+      ],
+      "constant": [
+        "nxdomain_share_5m"
+      ],
+      "pearson": {
+        "query_length": {
+          "query_length": 1.0,
+          "query_entropy": 0.901,
+          "has_digits": 0.575,
+          "subdomain_count": 0.871,
+          "longest_label": 0.929,
+          "digit_ratio": 0.627,
+          "unique_char_ratio": -0.877,
+          "uniq_subdomains_5m": 0.798,
+          "uniq_ratio_5m": 0.204,
+          "info_chars_per_min": 0.793,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.489,
+          "iat_std_5m": 0.237,
+          "bigram_logprob": 0.211
+        },
+        "query_entropy": {
+          "query_length": 0.901,
+          "query_entropy": 1.0,
+          "has_digits": 0.564,
+          "subdomain_count": 0.783,
+          "longest_label": 0.881,
+          "digit_ratio": 0.56,
+          "unique_char_ratio": -0.744,
+          "uniq_subdomains_5m": 0.747,
+          "uniq_ratio_5m": 0.166,
+          "info_chars_per_min": 0.739,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.458,
+          "iat_std_5m": 0.228,
+          "bigram_logprob": 0.186
+        },
+        "has_digits": {
+          "query_length": 0.575,
+          "query_entropy": 0.564,
+          "has_digits": 1.0,
+          "subdomain_count": 0.48,
+          "longest_label": 0.555,
+          "digit_ratio": 0.809,
+          "unique_char_ratio": -0.393,
+          "uniq_subdomains_5m": 0.565,
+          "uniq_ratio_5m": -0.008,
+          "info_chars_per_min": 0.563,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.103,
+          "iat_std_5m": 0.165,
+          "bigram_logprob": -0.052
+        },
+        "subdomain_count": {
+          "query_length": 0.871,
+          "query_entropy": 0.783,
+          "has_digits": 0.48,
+          "subdomain_count": 1.0,
+          "longest_label": 0.69,
+          "digit_ratio": 0.475,
+          "unique_char_ratio": -0.841,
+          "uniq_subdomains_5m": 0.683,
+          "uniq_ratio_5m": 0.341,
+          "info_chars_per_min": 0.664,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.532,
+          "iat_std_5m": 0.225,
+          "bigram_logprob": 0.219
+        },
+        "longest_label": {
+          "query_length": 0.929,
+          "query_entropy": 0.881,
+          "has_digits": 0.555,
+          "subdomain_count": 0.69,
+          "longest_label": 1.0,
+          "digit_ratio": 0.638,
+          "unique_char_ratio": -0.806,
+          "uniq_subdomains_5m": 0.771,
+          "uniq_ratio_5m": 0.12,
+          "info_chars_per_min": 0.775,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.421,
+          "iat_std_5m": 0.235,
+          "bigram_logprob": 0.188
+        },
+        "digit_ratio": {
+          "query_length": 0.627,
+          "query_entropy": 0.56,
+          "has_digits": 0.809,
+          "subdomain_count": 0.475,
+          "longest_label": 0.638,
+          "digit_ratio": 1.0,
+          "unique_char_ratio": -0.438,
+          "uniq_subdomains_5m": 0.698,
+          "uniq_ratio_5m": -0.033,
+          "info_chars_per_min": 0.71,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.145,
+          "iat_std_5m": 0.132,
+          "bigram_logprob": 0.158
+        },
+        "unique_char_ratio": {
+          "query_length": -0.877,
+          "query_entropy": -0.744,
+          "has_digits": -0.393,
+          "subdomain_count": -0.841,
+          "longest_label": -0.806,
+          "digit_ratio": -0.438,
+          "unique_char_ratio": 1.0,
+          "uniq_subdomains_5m": -0.677,
+          "uniq_ratio_5m": -0.314,
+          "info_chars_per_min": -0.663,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.509,
+          "iat_std_5m": -0.213,
+          "bigram_logprob": -0.27
+        },
+        "uniq_subdomains_5m": {
+          "query_length": 0.798,
+          "query_entropy": 0.747,
+          "has_digits": 0.565,
+          "subdomain_count": 0.683,
+          "longest_label": 0.771,
+          "digit_ratio": 0.698,
+          "unique_char_ratio": -0.677,
+          "uniq_subdomains_5m": 1.0,
+          "uniq_ratio_5m": 0.015,
+          "info_chars_per_min": 0.996,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.374,
+          "iat_std_5m": 0.086,
+          "bigram_logprob": 0.396
+        },
+        "uniq_ratio_5m": {
+          "query_length": 0.204,
+          "query_entropy": 0.166,
+          "has_digits": -0.008,
+          "subdomain_count": 0.341,
+          "longest_label": 0.12,
+          "digit_ratio": -0.033,
+          "unique_char_ratio": -0.314,
+          "uniq_subdomains_5m": 0.015,
+          "uniq_ratio_5m": 1.0,
+          "info_chars_per_min": 0.003,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.217,
+          "iat_std_5m": 0.133,
+          "bigram_logprob": 0.095
+        },
+        "info_chars_per_min": {
+          "query_length": 0.793,
+          "query_entropy": 0.739,
+          "has_digits": 0.563,
+          "subdomain_count": 0.664,
+          "longest_label": 0.775,
+          "digit_ratio": 0.71,
+          "unique_char_ratio": -0.663,
+          "uniq_subdomains_5m": 0.996,
+          "uniq_ratio_5m": 0.003,
+          "info_chars_per_min": 1.0,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.36,
+          "iat_std_5m": 0.081,
+          "bigram_logprob": 0.402
+        },
+        "nxdomain_share_5m": {
+          "query_length": null,
+          "query_entropy": null,
+          "has_digits": null,
+          "subdomain_count": null,
+          "longest_label": null,
+          "digit_ratio": null,
+          "unique_char_ratio": null,
+          "uniq_subdomains_5m": null,
+          "uniq_ratio_5m": null,
+          "info_chars_per_min": null,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": null,
+          "iat_std_5m": null,
+          "bigram_logprob": null
+        },
+        "qpm_client_5m": {
+          "query_length": -0.489,
+          "query_entropy": -0.458,
+          "has_digits": -0.103,
+          "subdomain_count": -0.532,
+          "longest_label": -0.421,
+          "digit_ratio": -0.145,
+          "unique_char_ratio": 0.509,
+          "uniq_subdomains_5m": -0.374,
+          "uniq_ratio_5m": -0.217,
+          "info_chars_per_min": -0.36,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 1.0,
+          "iat_std_5m": -0.114,
+          "bigram_logprob": -0.137
+        },
+        "iat_std_5m": {
+          "query_length": 0.237,
+          "query_entropy": 0.228,
+          "has_digits": 0.165,
+          "subdomain_count": 0.225,
+          "longest_label": 0.235,
+          "digit_ratio": 0.132,
+          "unique_char_ratio": -0.213,
+          "uniq_subdomains_5m": 0.086,
+          "uniq_ratio_5m": 0.133,
+          "info_chars_per_min": 0.081,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.114,
+          "iat_std_5m": 1.0,
+          "bigram_logprob": -0.052
+        },
+        "bigram_logprob": {
+          "query_length": 0.211,
+          "query_entropy": 0.186,
+          "has_digits": -0.052,
+          "subdomain_count": 0.219,
+          "longest_label": 0.188,
+          "digit_ratio": 0.158,
+          "unique_char_ratio": -0.27,
+          "uniq_subdomains_5m": 0.396,
+          "uniq_ratio_5m": 0.095,
+          "info_chars_per_min": 0.402,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.137,
+          "iat_std_5m": -0.052,
+          "bigram_logprob": 1.0
+        }
+      }
+    },
+    "attack": {
+      "spearman": {
+        "query_length": {
+          "query_length": 1.0,
+          "query_entropy": 0.563,
+          "has_digits": 0.138,
+          "subdomain_count": 0.527,
+          "longest_label": 0.896,
+          "digit_ratio": 0.472,
+          "unique_char_ratio": -0.875,
+          "uniq_subdomains_5m": -0.242,
+          "uniq_ratio_5m": 0.36,
+          "info_chars_per_min": 0.254,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.244,
+          "iat_std_5m": 0.13,
+          "bigram_logprob": -0.46
+        },
+        "query_entropy": {
+          "query_length": 0.563,
+          "query_entropy": 1.0,
+          "has_digits": 0.122,
+          "subdomain_count": 0.679,
+          "longest_label": 0.424,
+          "digit_ratio": 0.018,
+          "unique_char_ratio": -0.328,
+          "uniq_subdomains_5m": -0.062,
+          "uniq_ratio_5m": 0.136,
+          "info_chars_per_min": 0.223,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.062,
+          "iat_std_5m": -0.004,
+          "bigram_logprob": -0.688
+        },
+        "has_digits": {
+          "query_length": 0.138,
+          "query_entropy": 0.122,
+          "has_digits": 1.0,
+          "subdomain_count": 0.134,
+          "longest_label": 0.13,
+          "digit_ratio": 0.15,
+          "unique_char_ratio": -0.133,
+          "uniq_subdomains_5m": 0.1,
+          "uniq_ratio_5m": -0.078,
+          "info_chars_per_min": 0.134,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.1,
+          "iat_std_5m": 0.003,
+          "bigram_logprob": -0.139
+        },
+        "subdomain_count": {
+          "query_length": 0.527,
+          "query_entropy": 0.679,
+          "has_digits": 0.134,
+          "subdomain_count": 1.0,
+          "longest_label": 0.338,
+          "digit_ratio": -0.095,
+          "unique_char_ratio": -0.424,
+          "uniq_subdomains_5m": 0.2,
+          "uniq_ratio_5m": -0.186,
+          "info_chars_per_min": 0.531,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.2,
+          "iat_std_5m": -0.164,
+          "bigram_logprob": -0.582
+        },
+        "longest_label": {
+          "query_length": 0.896,
+          "query_entropy": 0.424,
+          "has_digits": 0.13,
+          "subdomain_count": 0.338,
+          "longest_label": 1.0,
+          "digit_ratio": 0.535,
+          "unique_char_ratio": -0.909,
+          "uniq_subdomains_5m": -0.381,
+          "uniq_ratio_5m": 0.452,
+          "info_chars_per_min": 0.034,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.382,
+          "iat_std_5m": 0.262,
+          "bigram_logprob": -0.332
+        },
+        "digit_ratio": {
+          "query_length": 0.472,
+          "query_entropy": 0.018,
+          "has_digits": 0.15,
+          "subdomain_count": -0.095,
+          "longest_label": 0.535,
+          "digit_ratio": 1.0,
+          "unique_char_ratio": -0.554,
+          "uniq_subdomains_5m": -0.497,
+          "uniq_ratio_5m": 0.545,
+          "info_chars_per_min": -0.252,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.5,
+          "iat_std_5m": 0.538,
+          "bigram_logprob": 0.254
+        },
+        "unique_char_ratio": {
+          "query_length": -0.875,
+          "query_entropy": -0.328,
+          "has_digits": -0.133,
+          "subdomain_count": -0.424,
+          "longest_label": -0.909,
+          "digit_ratio": -0.554,
+          "unique_char_ratio": 1.0,
+          "uniq_subdomains_5m": 0.342,
+          "uniq_ratio_5m": -0.372,
+          "info_chars_per_min": -0.098,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.342,
+          "iat_std_5m": -0.28,
+          "bigram_logprob": 0.301
+        },
+        "uniq_subdomains_5m": {
+          "query_length": -0.242,
+          "query_entropy": -0.062,
+          "has_digits": 0.1,
+          "subdomain_count": 0.2,
+          "longest_label": -0.381,
+          "digit_ratio": -0.497,
+          "unique_char_ratio": 0.342,
+          "uniq_subdomains_5m": 1.0,
+          "uniq_ratio_5m": -0.726,
+          "info_chars_per_min": 0.802,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.999,
+          "iat_std_5m": -0.497,
+          "bigram_logprob": 0.033
+        },
+        "uniq_ratio_5m": {
+          "query_length": 0.36,
+          "query_entropy": 0.136,
+          "has_digits": -0.078,
+          "subdomain_count": -0.186,
+          "longest_label": 0.452,
+          "digit_ratio": 0.545,
+          "unique_char_ratio": -0.372,
+          "uniq_subdomains_5m": -0.726,
+          "uniq_ratio_5m": 1.0,
+          "info_chars_per_min": -0.49,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.73,
+          "iat_std_5m": 0.398,
+          "bigram_logprob": -0.147
+        },
+        "info_chars_per_min": {
+          "query_length": 0.254,
+          "query_entropy": 0.223,
+          "has_digits": 0.134,
+          "subdomain_count": 0.531,
+          "longest_label": 0.034,
+          "digit_ratio": -0.252,
+          "unique_char_ratio": -0.098,
+          "uniq_subdomains_5m": 0.802,
+          "uniq_ratio_5m": -0.49,
+          "info_chars_per_min": 1.0,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.799,
+          "iat_std_5m": -0.476,
+          "bigram_logprob": -0.25
+        },
+        "nxdomain_share_5m": {
+          "query_length": null,
+          "query_entropy": null,
+          "has_digits": null,
+          "subdomain_count": null,
+          "longest_label": null,
+          "digit_ratio": null,
+          "unique_char_ratio": null,
+          "uniq_subdomains_5m": null,
+          "uniq_ratio_5m": null,
+          "info_chars_per_min": null,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": null,
+          "iat_std_5m": null,
+          "bigram_logprob": null
+        },
+        "qpm_client_5m": {
+          "query_length": -0.244,
+          "query_entropy": -0.062,
+          "has_digits": 0.1,
+          "subdomain_count": 0.2,
+          "longest_label": -0.382,
+          "digit_ratio": -0.5,
+          "unique_char_ratio": 0.342,
+          "uniq_subdomains_5m": 0.999,
+          "uniq_ratio_5m": -0.73,
+          "info_chars_per_min": 0.799,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 1.0,
+          "iat_std_5m": -0.494,
+          "bigram_logprob": 0.033
+        },
+        "iat_std_5m": {
+          "query_length": 0.13,
+          "query_entropy": -0.004,
+          "has_digits": 0.003,
+          "subdomain_count": -0.164,
+          "longest_label": 0.262,
+          "digit_ratio": 0.538,
+          "unique_char_ratio": -0.28,
+          "uniq_subdomains_5m": -0.497,
+          "uniq_ratio_5m": 0.398,
+          "info_chars_per_min": -0.476,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.494,
+          "iat_std_5m": 1.0,
+          "bigram_logprob": 0.149
+        },
+        "bigram_logprob": {
+          "query_length": -0.46,
+          "query_entropy": -0.688,
+          "has_digits": -0.139,
+          "subdomain_count": -0.582,
+          "longest_label": -0.332,
+          "digit_ratio": 0.254,
+          "unique_char_ratio": 0.301,
+          "uniq_subdomains_5m": 0.033,
+          "uniq_ratio_5m": -0.147,
+          "info_chars_per_min": -0.25,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.033,
+          "iat_std_5m": 0.149,
+          "bigram_logprob": 1.0
+        }
+      },
+      "strong_pairs": [
+        [
+          "uniq_subdomains_5m",
+          "qpm_client_5m",
+          0.999
+        ],
+        [
+          "longest_label",
+          "unique_char_ratio",
+          -0.909
+        ],
+        [
+          "query_length",
+          "longest_label",
+          0.896
+        ],
+        [
+          "query_length",
+          "unique_char_ratio",
+          -0.875
+        ],
+        [
+          "uniq_subdomains_5m",
+          "info_chars_per_min",
+          0.802
+        ],
+        [
+          "info_chars_per_min",
+          "qpm_client_5m",
+          0.799
+        ],
+        [
+          "uniq_ratio_5m",
+          "qpm_client_5m",
+          -0.73
+        ],
+        [
+          "uniq_subdomains_5m",
+          "uniq_ratio_5m",
+          -0.726
+        ]
+      ],
+      "groups": [
+        [
+          "query_length",
+          "longest_label",
+          "unique_char_ratio"
+        ],
+        [
+          "uniq_subdomains_5m",
+          "info_chars_per_min",
+          "qpm_client_5m"
+        ],
+        [
+          "query_entropy"
+        ],
+        [
+          "has_digits"
+        ],
+        [
+          "subdomain_count"
+        ],
+        [
+          "digit_ratio"
+        ],
+        [
+          "uniq_ratio_5m"
+        ],
+        [
+          "iat_std_5m"
+        ],
+        [
+          "bigram_logprob"
+        ]
+      ],
+      "constant": [
+        "nxdomain_share_5m"
+      ],
+      "pearson": {
+        "query_length": {
+          "query_length": 1.0,
+          "query_entropy": 0.711,
+          "has_digits": 0.084,
+          "subdomain_count": 0.67,
+          "longest_label": 0.829,
+          "digit_ratio": 0.2,
+          "unique_char_ratio": -0.901,
+          "uniq_subdomains_5m": -0.435,
+          "uniq_ratio_5m": 0.257,
+          "info_chars_per_min": 0.147,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.467,
+          "iat_std_5m": -0.01,
+          "bigram_logprob": -0.78
+        },
+        "query_entropy": {
+          "query_length": 0.711,
+          "query_entropy": 1.0,
+          "has_digits": 0.106,
+          "subdomain_count": 0.727,
+          "longest_label": 0.374,
+          "digit_ratio": -0.333,
+          "unique_char_ratio": -0.499,
+          "uniq_subdomains_5m": -0.168,
+          "uniq_ratio_5m": 0.131,
+          "info_chars_per_min": 0.126,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.189,
+          "iat_std_5m": -0.124,
+          "bigram_logprob": -0.856
+        },
+        "has_digits": {
+          "query_length": 0.084,
+          "query_entropy": 0.106,
+          "has_digits": 1.0,
+          "subdomain_count": 0.146,
+          "longest_label": 0.094,
+          "digit_ratio": 0.109,
+          "unique_char_ratio": -0.133,
+          "uniq_subdomains_5m": 0.071,
+          "uniq_ratio_5m": -0.034,
+          "info_chars_per_min": 0.106,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.073,
+          "iat_std_5m": -0.008,
+          "bigram_logprob": -0.085
+        },
+        "subdomain_count": {
+          "query_length": 0.67,
+          "query_entropy": 0.727,
+          "has_digits": 0.146,
+          "subdomain_count": 1.0,
+          "longest_label": 0.293,
+          "digit_ratio": -0.254,
+          "unique_char_ratio": -0.564,
+          "uniq_subdomains_5m": 0.082,
+          "uniq_ratio_5m": -0.036,
+          "info_chars_per_min": 0.431,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.082,
+          "iat_std_5m": -0.182,
+          "bigram_logprob": -0.548
+        },
+        "longest_label": {
+          "query_length": 0.829,
+          "query_entropy": 0.374,
+          "has_digits": 0.094,
+          "subdomain_count": 0.293,
+          "longest_label": 1.0,
+          "digit_ratio": 0.613,
+          "unique_char_ratio": -0.904,
+          "uniq_subdomains_5m": -0.599,
+          "uniq_ratio_5m": 0.336,
+          "info_chars_per_min": -0.119,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.637,
+          "iat_std_5m": 0.226,
+          "bigram_logprob": -0.543
+        },
+        "digit_ratio": {
+          "query_length": 0.2,
+          "query_entropy": -0.333,
+          "has_digits": 0.109,
+          "subdomain_count": -0.254,
+          "longest_label": 0.613,
+          "digit_ratio": 1.0,
+          "unique_char_ratio": -0.411,
+          "uniq_subdomains_5m": -0.528,
+          "uniq_ratio_5m": 0.326,
+          "info_chars_per_min": -0.291,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.571,
+          "iat_std_5m": 0.408,
+          "bigram_logprob": 0.201
+        },
+        "unique_char_ratio": {
+          "query_length": -0.901,
+          "query_entropy": -0.499,
+          "has_digits": -0.133,
+          "subdomain_count": -0.564,
+          "longest_label": -0.904,
+          "digit_ratio": -0.411,
+          "unique_char_ratio": 1.0,
+          "uniq_subdomains_5m": 0.394,
+          "uniq_ratio_5m": -0.221,
+          "info_chars_per_min": -0.135,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.42,
+          "iat_std_5m": -0.099,
+          "bigram_logprob": 0.588
+        },
+        "uniq_subdomains_5m": {
+          "query_length": -0.435,
+          "query_entropy": -0.168,
+          "has_digits": 0.071,
+          "subdomain_count": 0.082,
+          "longest_label": -0.599,
+          "digit_ratio": -0.528,
+          "unique_char_ratio": 0.394,
+          "uniq_subdomains_5m": 1.0,
+          "uniq_ratio_5m": -0.192,
+          "info_chars_per_min": 0.722,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.956,
+          "iat_std_5m": -0.362,
+          "bigram_logprob": 0.339
+        },
+        "uniq_ratio_5m": {
+          "query_length": 0.257,
+          "query_entropy": 0.131,
+          "has_digits": -0.034,
+          "subdomain_count": -0.036,
+          "longest_label": 0.336,
+          "digit_ratio": 0.326,
+          "unique_char_ratio": -0.221,
+          "uniq_subdomains_5m": -0.192,
+          "uniq_ratio_5m": 1.0,
+          "info_chars_per_min": -0.023,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.469,
+          "iat_std_5m": 0.185,
+          "bigram_logprob": -0.181
+        },
+        "info_chars_per_min": {
+          "query_length": 0.147,
+          "query_entropy": 0.126,
+          "has_digits": 0.106,
+          "subdomain_count": 0.431,
+          "longest_label": -0.119,
+          "digit_ratio": -0.291,
+          "unique_char_ratio": -0.135,
+          "uniq_subdomains_5m": 0.722,
+          "uniq_ratio_5m": -0.023,
+          "info_chars_per_min": 1.0,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.655,
+          "iat_std_5m": -0.354,
+          "bigram_logprob": 0.003
+        },
+        "nxdomain_share_5m": {
+          "query_length": null,
+          "query_entropy": null,
+          "has_digits": null,
+          "subdomain_count": null,
+          "longest_label": null,
+          "digit_ratio": null,
+          "unique_char_ratio": null,
+          "uniq_subdomains_5m": null,
+          "uniq_ratio_5m": null,
+          "info_chars_per_min": null,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": null,
+          "iat_std_5m": null,
+          "bigram_logprob": null
+        },
+        "qpm_client_5m": {
+          "query_length": -0.467,
+          "query_entropy": -0.189,
+          "has_digits": 0.073,
+          "subdomain_count": 0.082,
+          "longest_label": -0.637,
+          "digit_ratio": -0.571,
+          "unique_char_ratio": 0.42,
+          "uniq_subdomains_5m": 0.956,
+          "uniq_ratio_5m": -0.469,
+          "info_chars_per_min": 0.655,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 1.0,
+          "iat_std_5m": -0.379,
+          "bigram_logprob": 0.356
+        },
+        "iat_std_5m": {
+          "query_length": -0.01,
+          "query_entropy": -0.124,
+          "has_digits": -0.008,
+          "subdomain_count": -0.182,
+          "longest_label": 0.226,
+          "digit_ratio": 0.408,
+          "unique_char_ratio": -0.099,
+          "uniq_subdomains_5m": -0.362,
+          "uniq_ratio_5m": 0.185,
+          "info_chars_per_min": -0.354,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": -0.379,
+          "iat_std_5m": 1.0,
+          "bigram_logprob": 0.103
+        },
+        "bigram_logprob": {
+          "query_length": -0.78,
+          "query_entropy": -0.856,
+          "has_digits": -0.085,
+          "subdomain_count": -0.548,
+          "longest_label": -0.543,
+          "digit_ratio": 0.201,
+          "unique_char_ratio": 0.588,
+          "uniq_subdomains_5m": 0.339,
+          "uniq_ratio_5m": -0.181,
+          "info_chars_per_min": 0.003,
+          "nxdomain_share_5m": null,
+          "qpm_client_5m": 0.356,
+          "iat_std_5m": 0.103,
+          "bigram_logprob": 1.0
+        }
+      }
+    }
+  },
+  "label_correlation": {
+    "query_length": 0.599,
+    "query_entropy": 0.549,
+    "has_digits": 0.586,
+    "subdomain_count": 0.686,
+    "longest_label": 0.559,
+    "digit_ratio": 0.389,
+    "unique_char_ratio": -0.534,
+    "uniq_subdomains_5m": 0.865,
+    "uniq_ratio_5m": 0.847,
+    "info_chars_per_min": 0.863,
+    "nxdomain_share_5m": null,
+    "qpm_client_5m": 0.363,
+    "iat_std_5m": 0.343,
+    "bigram_logprob": -0.649
+  },
+  "vif": {
+    "query_length": 23.19,
+    "query_entropy": 6.08,
+    "has_digits": 3.99,
+    "subdomain_count": 9.41,
+    "longest_label": 20.19,
+    "digit_ratio": 6.09,
+    "unique_char_ratio": 10.08,
+    "uniq_subdomains_5m": 23.69,
+    "uniq_ratio_5m": 3.38,
+    "info_chars_per_min": 10.3,
+    "nxdomain_share_5m": null,
+    "qpm_client_5m": 13.18,
+    "iat_std_5m": 1.09,
+    "bigram_logprob": 4.46
+  },
+  "input": "merged_features_labeled.json",
+  "split": "train rows only",
+  "ablation": {
+    "42": {
+      "all_features": {
+        "features": [
+          "query_length",
+          "query_entropy",
+          "has_digits",
+          "subdomain_count",
+          "longest_label",
+          "digit_ratio",
+          "unique_char_ratio",
+          "uniq_subdomains_5m",
+          "uniq_ratio_5m",
+          "info_chars_per_min",
+          "nxdomain_share_5m",
+          "qpm_client_5m",
+          "iat_std_5m",
+          "bigram_logprob"
+        ],
+        "threshold": 0.33999999999999997,
+        "recall": 1.0,
+        "caught": 1400,
+        "attack": 1400,
+        "fpr": 0.01113013698630137,
+        "false_alarms": 13,
+        "benign": 1168,
+        "fpr_ci95": [
+          0.005939268403527481,
+          0.018957670799209316
+        ],
+        "importance": {
+          "query_length": 0.0534,
+          "query_entropy": 0.0112,
+          "has_digits": 0.0033,
+          "subdomain_count": 0.0531,
+          "longest_label": 0.0079,
+          "digit_ratio": 0.0128,
+          "unique_char_ratio": 0.0056,
+          "uniq_subdomains_5m": 0.3481,
+          "uniq_ratio_5m": 0.1682,
+          "info_chars_per_min": 0.2383,
+          "nxdomain_share_5m": 0.0,
+          "qpm_client_5m": 0.0149,
+          "iat_std_5m": 0.041,
+          "bigram_logprob": 0.0422
+        }
+      },
+      "one_per_group": {
+        "features": [
+          "query_length",
+          "uniq_subdomains_5m",
+          "has_digits",
+          "uniq_ratio_5m",
+          "qpm_client_5m",
+          "iat_std_5m",
+          "bigram_logprob"
+        ],
+        "threshold": 0.33499999999999996,
+        "recall": 1.0,
+        "caught": 1400,
+        "attack": 1400,
+        "fpr": 0.011986301369863013,
+        "false_alarms": 14,
+        "benign": 1168,
+        "fpr_ci95": [
+          0.0065680897200088035,
+          0.020029272415215273
+        ],
+        "importance": {
+          "query_length": 0.0908,
+          "uniq_subdomains_5m": 0.3906,
+          "has_digits": 0.0262,
+          "uniq_ratio_5m": 0.2792,
+          "qpm_client_5m": 0.0212,
+          "iat_std_5m": 0.0548,
+          "bigram_logprob": 0.1372
+        }
+      }
+    },
+    "43": {
+      "all_features": {
+        "features": [
+          "query_length",
+          "query_entropy",
+          "has_digits",
+          "subdomain_count",
+          "longest_label",
+          "digit_ratio",
+          "unique_char_ratio",
+          "uniq_subdomains_5m",
+          "uniq_ratio_5m",
+          "info_chars_per_min",
+          "nxdomain_share_5m",
+          "qpm_client_5m",
+          "iat_std_5m",
+          "bigram_logprob"
+        ],
+        "threshold": 0.31999999999999995,
+        "recall": 1.0,
+        "caught": 1400,
+        "attack": 1400,
+        "fpr": 0.012842465753424657,
+        "false_alarms": 15,
+        "benign": 1168,
+        "fpr_ci95": [
+          0.0072051618771435694,
+          0.021093355299515677
+        ],
+        "importance": {
+          "query_length": 0.0457,
+          "query_entropy": 0.0085,
+          "has_digits": 0.0074,
+          "subdomain_count": 0.0752,
+          "longest_label": 0.0148,
+          "digit_ratio": 0.0123,
+          "unique_char_ratio": 0.0076,
+          "uniq_subdomains_5m": 0.3021,
+          "uniq_ratio_5m": 0.1687,
+          "info_chars_per_min": 0.2454,
+          "nxdomain_share_5m": 0.0,
+          "qpm_client_5m": 0.0155,
+          "iat_std_5m": 0.0335,
+          "bigram_logprob": 0.0633
+        }
+      },
+      "one_per_group": {
+        "features": [
+          "query_length",
+          "uniq_subdomains_5m",
+          "has_digits",
+          "uniq_ratio_5m",
+          "qpm_client_5m",
+          "iat_std_5m",
+          "bigram_logprob"
+        ],
+        "threshold": 0.32749999999999996,
+        "recall": 1.0,
+        "caught": 1400,
+        "attack": 1400,
+        "fpr": 0.011986301369863013,
+        "false_alarms": 14,
+        "benign": 1168,
+        "fpr_ci95": [
+          0.0065680897200088035,
+          0.020029272415215273
+        ],
+        "importance": {
+          "query_length": 0.1053,
+          "uniq_subdomains_5m": 0.3804,
+          "has_digits": 0.0287,
+          "uniq_ratio_5m": 0.3126,
+          "qpm_client_5m": 0.0249,
+          "iat_std_5m": 0.046,
+          "bigram_logprob": 0.1021
+        }
+      }
+    },
+    "44": {
+      "all_features": {
+        "features": [
+          "query_length",
+          "query_entropy",
+          "has_digits",
+          "subdomain_count",
+          "longest_label",
+          "digit_ratio",
+          "unique_char_ratio",
+          "uniq_subdomains_5m",
+          "uniq_ratio_5m",
+          "info_chars_per_min",
+          "nxdomain_share_5m",
+          "qpm_client_5m",
+          "iat_std_5m",
+          "bigram_logprob"
+        ],
+        "threshold": 0.33499999999999996,
+        "recall": 1.0,
+        "caught": 1400,
+        "attack": 1400,
+        "fpr": 0.012842465753424657,
+        "false_alarms": 15,
+        "benign": 1168,
+        "fpr_ci95": [
+          0.0072051618771435694,
+          0.021093355299515677
+        ],
+        "importance": {
+          "query_length": 0.0622,
+          "query_entropy": 0.0165,
+          "has_digits": 0.0068,
+          "subdomain_count": 0.0751,
+          "longest_label": 0.0104,
+          "digit_ratio": 0.0148,
+          "unique_char_ratio": 0.0064,
+          "uniq_subdomains_5m": 0.2503,
+          "uniq_ratio_5m": 0.2045,
+          "info_chars_per_min": 0.2025,
+          "nxdomain_share_5m": 0.0,
+          "qpm_client_5m": 0.0123,
+          "iat_std_5m": 0.0552,
+          "bigram_logprob": 0.083
+        }
+      },
+      "one_per_group": {
+        "features": [
+          "query_length",
+          "uniq_subdomains_5m",
+          "has_digits",
+          "uniq_ratio_5m",
+          "qpm_client_5m",
+          "iat_std_5m",
+          "bigram_logprob"
+        ],
+        "threshold": 0.3425,
+        "recall": 1.0,
+        "caught": 1400,
+        "attack": 1400,
+        "fpr": 0.011986301369863013,
+        "false_alarms": 14,
+        "benign": 1168,
+        "fpr_ci95": [
+          0.0065680897200088035,
+          0.020029272415215273
+        ],
+        "importance": {
+          "query_length": 0.0908,
+          "uniq_subdomains_5m": 0.3822,
+          "has_digits": 0.0233,
+          "uniq_ratio_5m": 0.3179,
+          "qpm_client_5m": 0.0278,
+          "iat_std_5m": 0.0571,
+          "bigram_logprob": 0.101
+        }
+      }
+    }
+  }
+}

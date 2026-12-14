@@ -13,3 +13,4 @@ tldextract>=5.1
 fastapi>=0.110,<0.127
 uvicorn>=0.29
 python-multipart>=0.0.9
+matplotlib>=3.7

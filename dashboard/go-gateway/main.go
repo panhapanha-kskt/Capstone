@@ -21,6 +21,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -66,6 +67,9 @@ type actorContextKey struct{}
 type gateway struct {
 	backend       *url.URL
 	proxy         *httputil.ReverseProxy
+	// slowProxy serves the few calls that legitimately take minutes (model
+	// promote/rollback run the promotion gate first); see slowRoute.
+	slowProxy     *httputil.ReverseProxy
 	internalToken string
 	credentials   []credential
 	secureCookie  bool
@@ -119,6 +123,26 @@ func loadCredentials(path string) ([]credential, error) {
 	return records, nil
 }
 
+// slowRouteTimeout bounds model promote/rollback, which run the promotion gate
+// (minutes) before answering; every other route keeps the 30 s header timeout.
+const slowRouteTimeout = 15 * time.Minute
+
+var slowRoutePattern = regexp.MustCompile(`/api/models/(rollback|[A-Za-z0-9._-]+/promote)$`)
+
+// slowRoute reports whether a request is a model promote or rollback POST.
+func slowRoute(r *http.Request) bool {
+	return r.Method == http.MethodPost && slowRoutePattern.MatchString(r.URL.Path)
+}
+
+// forward sends the request to the backend, giving slow routes the long timeout.
+func (g *gateway) forward(w http.ResponseWriter, r *http.Request) {
+	if g.slowProxy != nil && slowRoute(r) {
+		g.slowProxy.ServeHTTP(w, r)
+		return
+	}
+	g.proxy.ServeHTTP(w, r)
+}
+
 func newGateway(backend, secret string, credentials []credential, secure bool) (*gateway, error) {
 	u, err := url.Parse(backend)
 	if err != nil || u.Scheme != "http" || u.Hostname() == "" {
@@ -137,6 +161,9 @@ func newGateway(backend, secret string, credentials []credential, secure bool) (
 	g.proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		jsonError(w, http.StatusBadGateway, "Python backend unavailable")
 	}
+	g.slowProxy = httputil.NewSingleHostReverseProxy(u)
+	g.slowProxy.Transport = &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 2, ResponseHeaderTimeout: slowRouteTimeout}
+	g.slowProxy.ErrorHandler = g.proxy.ErrorHandler
 	g.proxy.ModifyResponse = func(resp *http.Response) error {
 		if resp.Request.URL.Path != "/api/analysts" || resp.StatusCode != 200 {
 			return nil
@@ -394,11 +421,23 @@ var customerBlockedPrefixes = []string{
 // Model training is open to customers (view and use), so these bypass the read-only rule.
 var customerTrainingPrefixes = []string{"/training"}
 
+// Triage case actions (claim / escalate / close / declare / checklist / release / reopen) are
+// open to customers so they can work the alerts on their own domain. These are the only write
+// routes customers may POST to; the backend still enforces Tier guardrails and scopes every
+// case to the customer's own domain. Tier-2 approvals (/api/triage/requests) and shift
+// handovers (/api/triage/handover) stay analyst-only via the read-only rule below.
+var customerWritePrefixes = []string{"/api/triage/case/"}
+
 // customerMayUse: customers get a read-only view (GET/HEAD) outside the analyst-only areas,
-// plus full access to the model-training console.
+// plus full access to the model-training console and triage case actions on their own domain.
 func customerMayUse(r *http.Request) bool {
 	for _, prefix := range customerTrainingPrefixes {
 		if r.URL.Path == prefix || strings.HasPrefix(r.URL.Path, prefix+"/") {
+			return true
+		}
+	}
+	for _, prefix := range customerWritePrefixes {
+		if strings.HasPrefix(r.URL.Path, prefix) {
 			return true
 		}
 	}
@@ -781,7 +820,7 @@ func (g *gateway) servePortal(w http.ResponseWriter, r *http.Request) {
 	r.Header.Del("Cookie")
 	r.Header.Set("X-SOC-Internal-Token", g.internalToken)
 	r.Host = g.backend.Host
-	g.proxy.ServeHTTP(w, r)
+	g.forward(w, r)
 }
 
 func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -887,7 +926,7 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	r.Host = g.backend.Host
 	r = r.WithContext(context.WithValue(r.Context(), actorContextKey{}, actor))
-	g.proxy.ServeHTTP(w, r)
+	g.forward(w, r)
 }
 
 func main() {

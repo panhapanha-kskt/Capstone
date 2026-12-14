@@ -4,10 +4,14 @@ The thresholds here are local policy boundaries documented in
 docs/SEVERITY_POLICY.md. They are not calibrated probabilities.
 """
 
+import json
 from collections import Counter
+from pathlib import Path
 
 
 LEVELS = ("Low", "Medium", "High", "Critical")
+# Analyst/IR impact confirmations (managed by scripts/confirm_impact.py).
+CONFIRMED_IMPACTS = Path(__file__).resolve().parents[3] / "data" / "confirmed_impacts.json"
 RANK = {level: index for index, level in enumerate(LEVELS)}
 TUNNEL_CAMPAIGN_MIN_NAMES = 20
 
@@ -20,6 +24,23 @@ def verified_impact(evidence):
             and record.get("status") == "confirmed"
             and record.get("kind") in {"exfiltration", "service_impairment", "integrity_loss"}
             and bool(str(record.get("evidence", "")).strip()))
+
+
+def confirmed_domains(path=CONFIRMED_IMPACTS):
+    """Domains covered by a valid impact confirmation (empty when none or unreadable)."""
+    try:
+        records = json.loads(Path(path).read_text(encoding="utf-8")).get("records") or []
+    except (OSError, ValueError, AttributeError):
+        return ()
+    return tuple(str(r["domain"]).lower().rstrip(".") for r in records
+                 if isinstance(r, dict) and r.get("domain")
+                 and verified_impact({"verified_impact": r}))
+
+
+def under_confirmed(domain, domains):
+    """True when `domain` is a confirmed domain or one of its subdomains."""
+    d = str(domain or "").lower().rstrip(".")
+    return bool(d) and any(d == c or d.endswith("." + c) for c in domains)
 
 
 def classify_alert(kind, evidence=None):

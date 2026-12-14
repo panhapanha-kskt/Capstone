@@ -88,3 +88,25 @@ def test_export_counts_include_zscore_and_post_enrichment(tmp_path):
     det.export_alerts(str(output))
     updated = json.loads(output.read_text())
     assert updated["alerts_by_severity"] == dict(Counter(a["severity"] for a in alerts))
+
+
+def test_confirmed_impact_rows_survive_the_alert_cap(tmp_path, monkeypatch):
+    """A confirmed incident keeps its own alerts even when a louder burst fills the cap."""
+    from dns_detect.detection import engine, severity
+    store = tmp_path / "confirmed_impacts.json"
+    store.write_text(json.dumps({"records": [
+        {"domain": "exfil.example.kh", "source": "analyst", "status": "confirmed",
+         "kind": "exfiltration", "evidence": "test"},
+        {"domain": "unconfirmed.example.kh", "source": "analyst", "status": "suspected",
+         "kind": "exfiltration", "evidence": "test"},
+    ]}))
+    assert severity.confirmed_domains(store) == ("exfil.example.kh",)
+    assert severity.under_confirmed("Beacon.C2.exfil.example.kh.", ("exfil.example.kh",))
+    assert not severity.under_confirmed("notexfil.example.kh", ("exfil.example.kh",))
+
+    monkeypatch.setattr(engine, "confirmed_domains", lambda: ("exfil.example.kh",))
+    df = pd.DataFrame({"domain": [f"n{i}.example.kh" for i in range(5)] + ["b.exfil.example.kh"],
+                       "score": [9, 8, 7, 6, 5, 0.1]})
+    kept, dropped = engine._prioritise(df, ["score"], 2)
+    assert list(kept["domain"]) == ["b.exfil.example.kh", "n0.example.kh"]
+    assert "_confirmed" not in kept.columns and len(dropped) == 4

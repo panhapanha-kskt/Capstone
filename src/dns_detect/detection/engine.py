@@ -40,7 +40,8 @@ from tqdm import tqdm
 import pytz
 from dateutil.parser import parse
 from dns_detect.detection.severity import (
-    classify_alert, final_counts, overflow_severity, with_reputation,
+    classify_alert, confirmed_domains, final_counts, overflow_severity,
+    under_confirmed, with_reputation,
 )
 
 
@@ -101,8 +102,15 @@ ZSCORE_RULE = {
 
 
 def _prioritise(df, score_cols, cap):
-    """Return (top `cap` rows ranked by score desc then newest, dropped rows)."""
+    """Return (top `cap` rows ranked by score desc then newest, dropped rows).
+
+    Rows under an analyst-confirmed impact domain rank first, so a confirmed
+    incident is never folded into an overflow summary by a noisier burst."""
     keys, asc = [], []
+    confirmed = confirmed_domains()
+    if confirmed and 'domain' in df.columns:
+        df = df.assign(_confirmed=df['domain'].map(lambda d: under_confirmed(d, confirmed)))
+        keys.append('_confirmed'); asc.append(False)
     for c in score_cols:
         if c in df.columns:
             keys.append(c); asc.append(False)
@@ -112,7 +120,7 @@ def _prioritise(df, score_cols, cap):
         keys.append('_ts_sort'); asc.append(False)
     if keys:
         work = work.sort_values(keys, ascending=asc, kind='mergesort', na_position='last')
-    work = work.drop(columns=['_ts_sort'], errors='ignore')
+    work = work.drop(columns=['_ts_sort', '_confirmed'], errors='ignore')
     return work.head(cap), work.iloc[cap:]
 
 
@@ -957,13 +965,16 @@ class RuleBasedDNSDetector:
         """Keep the strongest Z-score alerts (|z| desc, newest first on ties)
         and fold the rest into one overflow summary, like every other rule.
         Uncapped, one attack burst produced thousands of Medium alerts that
-        buried the ML detections in the feed."""
+        buried the ML detections in the feed. Alerts under an analyst-confirmed
+        impact domain rank first so the incident keeps its own alerts."""
         cap = ALERT_CAPS['zscore']
         if len(alerts) <= cap:
             return alerts
+        confirmed = confirmed_domains()
         def key(a):
             z = _num((a.get('details') or {}).get('zscore'))
-            return (abs(z) if z is not None else 0.0, str(a.get('query_time', '')))
+            return (under_confirmed(a.get('domain'), confirmed),
+                    abs(z) if z is not None else 0.0, str(a.get('query_time', '')))
         ranked = sorted(alerts, key=key, reverse=True)
         kept, dropped = ranked[:cap], ranked[cap:]
         dropped_df = pd.DataFrame([{'domain': a.get('domain'), 'client_ip': a.get('client_ip'),

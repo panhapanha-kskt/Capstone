@@ -7,7 +7,10 @@ canonical in-sample split so previous results stay reproducible.
 
 Need-Improve.md adds (N2, N11, N13):
   • Several named split *strategies*, not just one: exact_copy, capture_group,
-    parent_domain_group, time, lofo.
+    parent_domain_group, time, lofo, capture_holdout.
+  • capture_holdout keeps whole captures (source files) out of training: one capture per
+    family goes to test, one to val where the family has three or more. Extending a
+    capture_holdout base keeps each capture in the split it already has.
   • A manifest I/O layer so Path A, Path B and fusion score themselves on the
     *same* rows per strategy (N11), and so a run can be reproduced seed-by-seed.
   • partition_conflicting_groups — keep the conflicts as a named error category
@@ -94,7 +97,11 @@ def overlap_share(groups: np.ndarray, train_idx: np.ndarray, test_idx: np.ndarra
 # N2: new named strategies
 # ─────────────────────────────────────────────
 
-STRATEGIES = ("exact_copy", "capture_group", "parent_domain_group", "time", "lofo")
+STRATEGIES = ("exact_copy", "capture_group", "parent_domain_group", "time", "lofo", "capture_holdout")
+
+# capture_holdout: a capture larger than this share of its family is never held out, so the
+# family keeps most of its rows for training.
+CAPTURE_HOLDOUT_MAX_SHARE = 0.6
 
 
 def _groups_for_strategy(df: pd.DataFrame, strategy: str) -> np.ndarray:
@@ -177,11 +184,85 @@ def _lofo_split(df: pd.DataFrame, y: np.ndarray, held_out_family: str):
     return train, val, test, f"lofo:{held_out_family}"
 
 
+def _family_series(df: pd.DataFrame, y: np.ndarray) -> np.ndarray:
+    """attack_family per row; rows without one fall back to their class ('attack' / 'benign')."""
+    fallback = np.where(np.asarray(y) == 1, "attack", "benign")
+    if "attack_family" not in df.columns:
+        return fallback
+    fam = df["attack_family"].fillna("").astype(str).to_numpy()
+    return np.where((fam == "") | (fam == "nan"), fallback, fam)
+
+
+def capture_holdout_plan(df: pd.DataFrame, y: np.ndarray, seed: int = 42,
+                         max_share: float = CAPTURE_HOLDOUT_MAX_SHARE) -> dict:
+    """
+    Decide which whole capture (source_file) of each family goes to test and to val.
+
+    Per family (attack families and benign sources alike), captures are shuffled with a
+    seed that depends on the family name, so the choice for one family does not move when
+    another family gains a capture. Only captures holding at most `max_share` of the
+    family's rows are eligible for hold-out.
+      1 capture   → train only (the family is still tested by the leave-one-family-out run)
+      2 captures  → one to test
+      3+ captures → one to test, one to val
+    Returns {capture: "train"|"val"|"test"} plus per-family notes under the key "_families".
+    """
+    import zlib
+
+    if "source_file" not in df.columns:
+        raise ValueError("capture_holdout needs a 'source_file' column")
+    src = df["source_file"].fillna("?").astype(str).to_numpy()
+    fam = _family_series(df, y)
+    sizes = pd.Series(1, index=pd.MultiIndex.from_arrays([fam, src])).groupby(level=[0, 1]).size()
+    plan, notes = {}, {}
+    for family in sorted(set(fam)):
+        caps = sizes.loc[family]
+        names = sorted(caps.index)
+        rng = np.random.default_rng(seed + zlib.crc32(family.encode()))
+        order = [names[i] for i in rng.permutation(len(names))]
+        total = int(caps.sum())
+        eligible = [c for c in order if caps[c] <= max_share * total]
+        for c in names:
+            plan[c] = "train"
+        held = {}
+        if len(names) >= 2 and eligible:
+            held["test"] = eligible[0]
+            plan[eligible[0]] = "test"
+            if len(names) >= 3 and len(eligible) >= 2:
+                held["val"] = eligible[1]
+                plan[eligible[1]] = "val"
+        notes[family] = {"captures": len(names), "rows": total, **held}
+    plan["_families"] = notes
+    return plan
+
+
+def _capture_holdout_split(df: pd.DataFrame, y: np.ndarray, seed: int = 42):
+    """
+    Whole captures are held out: no capture has rows in two splits. Test gets one capture per
+    family that has two or more, val one per family that has three or more. This measures a
+    known tool in an unseen session; the leave-one-family-out run measures an unseen tool.
+    """
+    plan = capture_holdout_plan(df, y, seed=seed)
+    src = df["source_file"].fillna("?").astype(str).to_numpy()
+    where = np.array([plan[s] for s in src])
+    y = np.asarray(y)
+    train, val, test = (np.where(where == s)[0] for s in ("train", "val", "test"))
+    for name, idx in (("val", val), ("test", test)):
+        if len(np.unique(y[idx])) < 2:
+            raise ValueError(f"capture_holdout: the {name} split has only one class "
+                             f"(too few captures per family to hold one out)")
+    rng = np.random.default_rng(seed)
+    rng.shuffle(train)
+    return train, val, test, "capture_holdout"
+
+
 def build_indices(df: pd.DataFrame, y: np.ndarray, strategy: str, seed: int = 42,
                   held_out_family: str | None = None):
     """
     Dispatch for all strategies. Returns (train_idx, val_idx, test_idx, method_name).
     """
+    if strategy == "capture_holdout":
+        return _capture_holdout_split(df, y, seed=seed)
     if strategy in ("exact_copy", "capture_group", "parent_domain_group"):
         groups = _groups_for_strategy(df, strategy)
         tr, val, te, method = grouped_split(y, groups, seed=seed)
@@ -292,7 +373,17 @@ def prepare_training_split(df: pd.DataFrame, y: np.ndarray, base: dict | None = 
     else:
         assign = {rid: known[rid] for rid in ids if rid in known}
         new = [i for i, rid in enumerate(ids) if rid not in known]
-        if new:
+        if new and base.get("strategy") == "capture_holdout" and "source_file" in df.columns:
+            # Keep captures whole: a new row joins the split its capture already has; a capture
+            # the base never saw goes to train (so the frozen test set does not drift).
+            src = df["source_file"].fillna("?").astype(str).to_numpy()
+            cap_split = {}
+            for i, rid in enumerate(ids):
+                if rid in known:
+                    cap_split.setdefault(src[i], known[rid])
+            for i in new:
+                assign[ids[i]] = cap_split.get(src[i], "train")
+        elif new:
             ts = (pd.to_datetime(df["timestamp"], errors="coerce", format="mixed")
                   if "timestamp" in df.columns else pd.Series([pd.NaT] * len(df)))
             src = (df["source_file"].astype(str).to_numpy() if "source_file" in df.columns

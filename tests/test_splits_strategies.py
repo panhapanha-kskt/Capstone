@@ -132,3 +132,71 @@ def test_time_strategy_mixed_iso_precision_and_timezones():
     assert set(test) == {1, 11}
     assert set(val) == {0, 10}
     assert set(train) == set(range(20)) - {0, 1, 10, 11}
+
+
+# ── capture_holdout: whole captures held out per family ────────────────────────
+
+def _capture_df():
+    """3 benign captures, an attack family with 3 captures, one with 2, one with 1 (big)."""
+    caps = [("ben_a.pcap", "benign", 0, 40), ("ben_b.pcap", "benign", 0, 30), ("ben_c.pcap", "benign", 0, 30),
+            ("io_1.pcap", "iodine", 1, 20), ("io_2.pcap", "iodine", 1, 20), ("io_3.pcap", "iodine", 1, 20),
+            ("cs_up.pcap", "cobaltstrike", 1, 25), ("cs_down.pcap", "cobaltstrike", 1, 15),
+            ("det.pcap", "det", 1, 50)]
+    rows = [{"source_file": f, "attack_family": fam, "label": lab,
+             "timestamp": f"2026-01-01T00:{i % 60:02d}:00", "domain": f"q{i}.{fam}.example",
+             "client_ip": "10.0.0.1", "query_type": "A"}
+            for f, fam, lab, n in caps for i in range(n)]
+    df = pd.DataFrame(rows)
+    return df, df["label"].to_numpy()
+
+
+def test_capture_holdout_keeps_every_capture_in_one_split():
+    df, y = _capture_df()
+    tr, val, te, method = build_indices(df, y, "capture_holdout", seed=42)
+    assert method == "capture_holdout"
+    assert len(tr) + len(val) + len(te) == len(df)
+    split_of = {}
+    for name, idx in (("train", tr), ("val", val), ("test", te)):
+        for f in df["source_file"].iloc[idx]:
+            assert split_of.setdefault(f, name) == name, f"{f} is in two splits"
+    assert set(np.unique(y[te])) == {0, 1} and set(np.unique(y[val])) == {0, 1}
+
+
+def test_capture_holdout_holds_out_per_family_and_never_the_only_capture():
+    from dns_detect.models.splits import capture_holdout_plan
+    df, y = _capture_df()
+    plan = capture_holdout_plan(df, y, seed=42)
+    fams = plan["_families"]
+    assert plan["det.pcap"] == "train" and "test" not in fams["det"]          # single capture stays in train
+    assert "test" in fams["cobaltstrike"] and "val" not in fams["cobaltstrike"]
+    assert {"test", "val"} <= set(fams["iodine"]) and {"test", "val"} <= set(fams["benign"])
+    # deterministic for a seed
+    assert capture_holdout_plan(df, y, seed=42) == plan
+
+
+def test_capture_holdout_never_holds_out_a_dominant_capture():
+    from dns_detect.models.splits import capture_holdout_plan
+    df, y = _capture_df()
+    big = df[df.source_file == "cs_up.pcap"]
+    df2 = pd.concat([df] + [big] * 4, ignore_index=True)           # cs_up now ~87% of its family
+    plan = capture_holdout_plan(df2, df2["label"].to_numpy(), seed=7)
+    assert plan["cs_up.pcap"] == "train" and plan["cs_down.pcap"] == "test"
+
+
+def test_extending_a_capture_holdout_base_keeps_captures_whole(tmp_path):
+    from dns_detect.models.splits import prepare_training_split, stable_row_ids
+    df, y = _capture_df()
+    ids, idx, _ = prepare_training_split(df, y, None, "capture_holdout", 42)
+    base = write_manifest(str(tmp_path / "m.json"), "capture_holdout", 42, ids,
+                          idx["train"], idx["val"], idx["test"])
+    test_cap = df["source_file"].iloc[idx["test"][0]]
+    extra = df[df.source_file == test_cap].head(3).assign(domain=lambda d: "new-" + d["domain"])
+    newcap = df.head(2).assign(source_file="brand_new.pcap")
+    df2 = pd.concat([df, extra, newcap], ignore_index=True)
+    ids2, idx2, info = prepare_training_split(df2, df2["label"].to_numpy(), base)
+    assert info["mode"] == "extended"
+    where = {i: s for s, arr in idx2.items() for i in arr}
+    for i in range(len(df), len(df) + len(extra)):
+        assert where[i] == "test"                                   # follows its capture
+    for i in range(len(df) + len(extra), len(df2)):
+        assert where[i] == "train"                                  # unseen capture → train

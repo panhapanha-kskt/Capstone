@@ -1,12 +1,12 @@
 {
   "records": [
     {
-      "domain": "exfil.mptc.gov.kh",
+      "domain": "exfil.capstonedemofinal.edu.kh",
       "source": "analyst",
       "status": "confirmed",
       "kind": "exfiltration",
-      "evidence": "simulation: beaconing + data egress observed under exfil.mptc.gov.kh",
-      "at": "2026-12-11T11:40:52Z"
+      "evidence": "simulation: beaconing + data egress observed under exfil.capstonedemofinal.edu.kh",
+      "at": "2026-12-11T17:47:28Z"
     }
   ]
 }

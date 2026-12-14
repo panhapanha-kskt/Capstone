@@ -203,7 +203,13 @@
     label.textContent = actor();
     analysts().then(list=>{
       const selected = list.find(a=>a.id===actor());
-      if (selected) label.textContent = selected.name + " · " + selected.role;
+      if (selected){
+        // Customers show just their name (it already ends in "(customer)"); no "· Customer · Tier 3"
+        // suffix. Analysts keep their tier. The stored role still carries the tier, which the
+        // backend uses for permissions.
+        const isCustomer = /^Customer\b/.test(selected.role || "");
+        label.textContent = isCustomer ? selected.name : selected.name + " · " + selected.role;
+      }
     });
   }
   // A DNSGuard website customer: a read-only view of their own domain's monitoring.

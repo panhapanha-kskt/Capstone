@@ -3,23 +3,23 @@
   "trained_on": "2026-12-07T09:22:29Z",
   "drift": {
     "query_length": {
-      "psi": 10.2591,
+      "psi": 8.8882,
       "band": "major"
     }
   },
   "alert_volume": {
     "n_alerts": 554,
-    "alert_rate": 0.157
+    "alert_rate": 0.1295
   },
   "score_health": {
     "column": "ml_combined_score",
-    "mean": 0.9964,
-    "frac_saturated_high": 0.9957,
-    "frac_saturated_low": 0.002
+    "mean": 0.9983,
+    "frac_saturated_high": 0.9991,
+    "frac_saturated_low": 0.0005
   },
   "retrain_recommended": true,
   "reasons": [
-    "Major drift in 'query_length' (PSI=10.26).",
+    "Major drift in 'query_length' (PSI=8.89).",
     "ML scores are saturated \u2014 model is no longer discriminating; recalibrate/retrain."
   ]
 }

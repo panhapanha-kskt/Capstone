@@ -98,12 +98,15 @@ def _features_matrix(df: pd.DataFrame, features) -> np.ndarray:
 
 
 def _run_lofo(df: pd.DataFrame, y: np.ndarray, family: str, features=None,
-              benign_val: float = 0.1, benign_test: float = 0.2, max_fpr: float = 0.001) -> dict:
+              benign_val: float = 0.1, benign_test: float = 0.2, max_fpr: float = 0.001,
+              seed: int = 42) -> dict:
     """
     Unseen-tool test, scored the way the model is deployed.
 
-    Train on benign + every attack family except `family`. Benign rows are cut by time into
-    train (oldest 70 %), validation (next 10 %) and test (latest 20 %). The alarm threshold is
+    Train on benign + every attack family except `family`. When rows carry `source_file`, benign
+    validation and test are whole held-out benign captures (the capture_holdout plan), so the
+    false-alarm rate is measured on sessions the forest never saw. Without it, benign rows are
+    cut by time into train (oldest 70 %), validation (next 10 %) and test (latest 20 %). The alarm threshold is
     the false-alarm-budget threshold on the validation benign rows (`max_fpr`, as in Path A),
     so every feature set is compared at the same false-alarm rate, not at an arbitrary 0.5.
     Test = held-out family + test benign → recall on the unseen tool and FPR on unseen benign.
@@ -114,10 +117,18 @@ def _run_lofo(df: pd.DataFrame, y: np.ndarray, family: str, features=None,
     features = list(features or FEATURES_8)
     tr_idx, _val, te_idx, _m = splits_mod._lofo_split(df, y, family)
     ben = tr_idx[y[tr_idx] == 0]
-    t = epoch_seconds(df["timestamp"].iloc[ben]) if "timestamp" in df.columns else np.arange(len(ben), dtype=float)
-    ben = ben[np.argsort(np.nan_to_num(t, nan=-np.inf), kind="stable")]
-    n_te, n_val = int(len(ben) * benign_test), int(len(ben) * benign_val)
-    ben_te, ben_val = ben[len(ben) - n_te:], ben[len(ben) - n_te - n_val:len(ben) - n_te]
+    ben_te = ben_val = None
+    if "source_file" in df.columns:
+        plan = splits_mod.capture_holdout_plan(df, y, seed=seed)
+        where = df["source_file"].fillna("?").astype(str).map(plan).to_numpy()
+        ben_te, ben_val = ben[where[ben] == "test"], ben[where[ben] == "val"]
+        if len(ben_te) == 0 or len(ben_val) == 0:
+            ben_te = ben_val = None
+    if ben_te is None:
+        t = epoch_seconds(df["timestamp"].iloc[ben]) if "timestamp" in df.columns else np.arange(len(ben), dtype=float)
+        ben = ben[np.argsort(np.nan_to_num(t, nan=-np.inf), kind="stable")]
+        n_te, n_val = int(len(ben) * benign_test), int(len(ben) * benign_val)
+        ben_te, ben_val = ben[len(ben) - n_te:], ben[len(ben) - n_te - n_val:len(ben) - n_te]
     tr_idx = np.setdiff1d(tr_idx, np.concatenate([ben_te, ben_val]))
     te_idx = np.concatenate([te_idx, ben_te])
 
@@ -184,15 +195,25 @@ def main():
     ap.add_argument("--labeled", required=True, nargs="+",
                     help="one or more labeled features JSONs (output of Step 8, or raw single-class files like "
                          "data/processed/labeled_{tunnels,benign}.json which will be concatenated)")
-    ap.add_argument("--strategies", nargs="+", default=["exact_copy", "capture_group", "parent_domain_group", "time", "lofo"])
+    ap.add_argument("--strategies", nargs="+",
+                    default=["exact_copy", "capture_group", "parent_domain_group", "time", "capture_holdout", "lofo"])
     ap.add_argument("--seeds", nargs="+", type=int, default=[42, 43, 44, 45, 46])
     ap.add_argument("--lofo-feature-sets", nargs="+", default=list(LOFO_FEATURE_SETS),
                     choices=list(LOFO_FEATURE_SETS),
                     help="feature sets compared in the unseen-tool (lofo) test")
-    ap.add_argument("--splits-dir", default="data/processed/splits")
+    # Not data/processed/splits: train_models.sh reads its frozen base manifests from there, and
+    # a CV run must never re-draw the test set a live model is measured on.
+    ap.add_argument("--splits-dir", default="runs/cv_splits")
+    ap.add_argument("--allow-training-splits-dir", action="store_true",
+                    help="permit --splits-dir data/processed/splits (overwrites training base manifests)")
     # Separate file: models/evaluation_metrics.json belongs to path_a.py / path_b_train.py.
     ap.add_argument("--out", default="models/cv_metrics.json")
     args = ap.parse_args()
+    if (Path(args.splits_dir).resolve() == (ROOT / "data" / "processed" / "splits").resolve()
+            and not args.allow_training_splits_dir):
+        ap.error("--splits-dir data/processed/splits holds the frozen training manifests "
+                 "(time_seed42.json, capture_holdout_seed42.json); pass --allow-training-splits-dir "
+                 "to overwrite them on purpose")
     if os.path.basename(args.out) == "evaluation_metrics.json":
         ap.error("--out must not be evaluation_metrics.json (it holds the Path A / Path B training metrics)")
 

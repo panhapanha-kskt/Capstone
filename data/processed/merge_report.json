@@ -1,5 +1,5 @@
 {
-  "merged_at": "2026-12-07T08:58:55Z",
+  "merged_at": "2026-12-11T12:40:53Z",
   "rows": 380004,
   "inputs": [
     {
@@ -88,31 +88,45 @@
     },
     {
       "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00000_20230805150331_1796633813.json",
-      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00000_20230805150331.pcap",
+      "original": null,
       "type": "json",
       "records": 15000,
       "checksum": "6122211c6f4e9119"
     },
     {
       "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00001_20230805152732_1796633830.json",
-      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00001_20230805152732.pcap",
+      "original": null,
       "type": "json",
       "records": 15000,
       "checksum": "4f88955cdb8f2590"
     },
     {
       "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00002_20230805155315_1796633846.json",
-      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00002_20230805155315.pcap",
+      "original": null,
       "type": "json",
       "records": 15000,
       "checksum": "4ec462cc1e6307fb"
     },
     {
       "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00003_20230805162300_1796633862.json",
-      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00003_20230805162300.pcap",
+      "original": null,
       "type": "json",
       "records": 15000,
       "checksum": "4a9599325ebc4c74"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_dnspot_1796992746.json",
+      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/dnspot.pcap",
+      "type": "json",
+      "records": 26687,
+      "checksum": "ffb9864c2be8837f"
+    },
+    {
+      "path": "/mnt/c/Programming-CTF/Capstone/data/processed/pcap_feat_normal_00000_20230805150331_1796992778.json",
+      "original": "/mnt/c/Programming-CTF/Capstone/dashboard/training-gui/gui_data/datasets/normal_00000_20230805150331.pcap",
+      "type": "json",
+      "records": 15000,
+      "checksum": "6d102a37f1eeee4c"
     }
   ],
   "per_source": [
@@ -405,11 +419,11 @@
   },
   "missing_values": {},
   "cleaning": {
-    "input_rows": 380008,
+    "input_rows": 421695,
     "kept_rows": 380004,
     "rejected_rows": 0,
     "rejected_by_reason": {},
-    "exact_packet_copies_dropped": 4,
+    "exact_packet_copies_dropped": 41691,
     "normalised_values": {},
     "flags": {
       "non_hostname_chars": {
@@ -420,10 +434,11 @@
         }
       },
       "infra_query": {
-        "rows": 469,
+        "rows": 475,
         "by_label": {
           "0": 463,
-          "1": 6
+          "1": 6,
+          "none": 6
         }
       },
       "unparsed_timestamp": {

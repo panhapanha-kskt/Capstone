@@ -134,37 +134,6 @@
       ],
       "ordinary": false
     },
-    "cloudfront.net": {
-      "queries": 43638,
-      "unique_subdomains": 5438,
-      "unique_ratio": 0.1246,
-      "information_chars": 256868,
-      "long_encoded_share": 0.9689,
-      "tunnel_record_share": 0.0,
-      "p95_length": 65.0,
-      "clients": 3,
-      "attack_votes": [
-        "high_information",
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "dns2tcp-key.com": {
-      "queries": 4000,
-      "unique_subdomains": 4000,
-      "unique_ratio": 1.0,
-      "information_chars": 255031,
-      "long_encoded_share": 0.3205,
-      "tunnel_record_share": 1.0,
-      "p95_length": 194.0,
-      "clients": 1,
-      "attack_votes": [
-        "many_unique_subdomains",
-        "high_information",
-        "tunnel_record_types"
-      ],
-      "ordinary": false
-    },
     "dns2tcp-txt.com": {
       "queries": 4000,
       "unique_subdomains": 4000,
@@ -181,15 +150,76 @@
       ],
       "ordinary": false
     },
-    "amazonaws.com": {
-      "queries": 1494,
-      "unique_subdomains": 286,
-      "unique_ratio": 0.1914,
-      "information_chars": 12793,
-      "long_encoded_share": 0.5549,
-      "tunnel_record_share": 0.0007,
-      "p95_length": 77.0,
-      "clients": 3,
+    "dns2tcp-key.com": {
+      "queries": 3997,
+      "unique_subdomains": 3997,
+      "unique_ratio": 1.0,
+      "information_chars": 254497,
+      "long_encoded_share": 0.32,
+      "tunnel_record_share": 1.0,
+      "p95_length": 194.0,
+      "clients": 1,
+      "attack_votes": [
+        "many_unique_subdomains",
+        "high_information",
+        "tunnel_record_types"
+      ],
+      "ordinary": false
+    },
+    "gig50.cloudfront.net": {
+      "queries": 1208,
+      "unique_subdomains": 151,
+      "unique_ratio": 0.125,
+      "information_chars": 6191,
+      "long_encoded_share": 0.8543,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "high_information",
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "lhr3.cloudfront.net": {
+      "queries": 1176,
+      "unique_subdomains": 147,
+      "unique_ratio": 0.125,
+      "information_chars": 6027,
+      "long_encoded_share": 0.8027,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "high_information",
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "dub2.cloudfront.net": {
+      "queries": 1016,
+      "unique_subdomains": 127,
+      "unique_ratio": 0.125,
+      "information_chars": 5207,
+      "long_encoded_share": 0.8504,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "high_information",
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "lhr5.cloudfront.net": {
+      "queries": 848,
+      "unique_subdomains": 106,
+      "unique_ratio": 0.125,
+      "information_chars": 4346,
+      "long_encoded_share": 0.7736,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
       "attack_votes": [
         "high_information",
         "long_encoded_labels"
@@ -226,6 +256,104 @@
       ],
       "ordinary": false
     },
+    "sfo9.cloudfront.net": {
+      "queries": 720,
+      "unique_subdomains": 90,
+      "unique_ratio": 0.125,
+      "information_chars": 3690,
+      "long_encoded_share": 0.8333,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "lax1.cloudfront.net": {
+      "queries": 712,
+      "unique_subdomains": 89,
+      "unique_ratio": 0.125,
+      "information_chars": 3649,
+      "long_encoded_share": 0.809,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "tpe50.cloudfront.net": {
+      "queries": 712,
+      "unique_subdomains": 89,
+      "unique_ratio": 0.125,
+      "information_chars": 3649,
+      "long_encoded_share": 0.8202,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "cdg50.cloudfront.net": {
+      "queries": 712,
+      "unique_subdomains": 89,
+      "unique_ratio": 0.125,
+      "information_chars": 3649,
+      "long_encoded_share": 0.8539,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "lax3.cloudfront.net": {
+      "queries": 704,
+      "unique_subdomains": 88,
+      "unique_ratio": 0.125,
+      "information_chars": 3608,
+      "long_encoded_share": 0.8636,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "fra2.cloudfront.net": {
+      "queries": 696,
+      "unique_subdomains": 87,
+      "unique_ratio": 0.125,
+      "information_chars": 3571,
+      "long_encoded_share": 0.8736,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "lhr50.cloudfront.net": {
+      "queries": 568,
+      "unique_subdomains": 71,
+      "unique_ratio": 0.125,
+      "information_chars": 2911,
+      "long_encoded_share": 0.8592,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
     "greencompute.org": {
       "queries": 280,
       "unique_subdomains": 70,
@@ -234,6 +362,34 @@
       "long_encoded_share": 1.0,
       "tunnel_record_share": 0.0,
       "p95_length": 63.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "mia50.cloudfront.net": {
+      "queries": 560,
+      "unique_subdomains": 70,
+      "unique_ratio": 0.125,
+      "information_chars": 2870,
+      "long_encoded_share": 0.8429,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "nrt12.cloudfront.net": {
+      "queries": 552,
+      "unique_subdomains": 69,
+      "unique_ratio": 0.125,
+      "information_chars": 2829,
+      "long_encoded_share": 0.8406,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
       "clients": 1,
       "attack_votes": [
         "long_encoded_labels"
@@ -254,6 +410,174 @@
       ],
       "ordinary": false
     },
+    "lhr4.cloudfront.net": {
+      "queries": 496,
+      "unique_subdomains": 62,
+      "unique_ratio": 0.125,
+      "information_chars": 2542,
+      "long_encoded_share": 0.7742,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "jfk5.cloudfront.net": {
+      "queries": 480,
+      "unique_subdomains": 60,
+      "unique_ratio": 0.125,
+      "information_chars": 2460,
+      "long_encoded_share": 0.7667,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "iad12.cloudfront.net": {
+      "queries": 472,
+      "unique_subdomains": 59,
+      "unique_ratio": 0.125,
+      "information_chars": 2419,
+      "long_encoded_share": 0.8305,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "jfk1.cloudfront.net": {
+      "queries": 464,
+      "unique_subdomains": 58,
+      "unique_ratio": 0.125,
+      "information_chars": 2378,
+      "long_encoded_share": 0.8793,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "atl50.cloudfront.net": {
+      "queries": 464,
+      "unique_subdomains": 58,
+      "unique_ratio": 0.125,
+      "information_chars": 2378,
+      "long_encoded_share": 0.8448,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "dfw3.cloudfront.net": {
+      "queries": 464,
+      "unique_subdomains": 58,
+      "unique_ratio": 0.125,
+      "information_chars": 2378,
+      "long_encoded_share": 0.7586,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "jfk6.cloudfront.net": {
+      "queries": 456,
+      "unique_subdomains": 57,
+      "unique_ratio": 0.125,
+      "information_chars": 2337,
+      "long_encoded_share": 0.807,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "fra6.cloudfront.net": {
+      "queries": 448,
+      "unique_subdomains": 56,
+      "unique_ratio": 0.125,
+      "information_chars": 2296,
+      "long_encoded_share": 0.7679,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "ams50.cloudfront.net": {
+      "queries": 440,
+      "unique_subdomains": 55,
+      "unique_ratio": 0.125,
+      "information_chars": 2255,
+      "long_encoded_share": 0.7455,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "fra50.cloudfront.net": {
+      "queries": 440,
+      "unique_subdomains": 55,
+      "unique_ratio": 0.125,
+      "information_chars": 2255,
+      "long_encoded_share": 0.7818,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "muc51.cloudfront.net": {
+      "queries": 432,
+      "unique_subdomains": 54,
+      "unique_ratio": 0.125,
+      "information_chars": 2214,
+      "long_encoded_share": 0.8889,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "sin3.cloudfront.net": {
+      "queries": 424,
+      "unique_subdomains": 53,
+      "unique_ratio": 0.125,
+      "information_chars": 2173,
+      "long_encoded_share": 0.8302,
+      "tunnel_record_share": 0.0,
+      "p95_length": 61.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
     "imrworldwide.com": {
       "queries": 207,
       "unique_subdomains": 52,
@@ -268,462 +592,140 @@
       ],
       "ordinary": false
     },
-    "cloudshell.dev": {
-      "queries": 160,
-      "unique_subdomains": 40,
-      "unique_ratio": 0.25,
-      "information_chars": 1920,
-      "long_encoded_share": 0.875,
-      "tunnel_record_share": 0.0,
-      "p95_length": 63.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "duckdns.org": {
-      "queries": 195,
-      "unique_subdomains": 25,
-      "unique_ratio": 0.1282,
-      "information_chars": 1663,
-      "long_encoded_share": 0.9846,
-      "tunnel_record_share": 0.0051,
-      "p95_length": 109.0,
-      "clients": 2,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "akamaihd.net": {
-      "queries": 96,
-      "unique_subdomains": 24,
-      "unique_ratio": 0.25,
-      "information_chars": 1240,
-      "long_encoded_share": 0.9583,
-      "tunnel_record_share": 0.0104,
-      "p95_length": 71.0,
-      "clients": 3,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "online-metrix.net": {
-      "queries": 187,
-      "unique_subdomains": 24,
-      "unique_ratio": 0.1283,
-      "information_chars": 1337,
-      "long_encoded_share": 0.984,
-      "tunnel_record_share": 0.0053,
-      "p95_length": 76.0,
-      "clients": 2,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "lchongfu.com": {
-      "queries": 44,
-      "unique_subdomains": 11,
-      "unique_ratio": 0.25,
-      "information_chars": 706,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 90.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "dropbox.com": {
-      "queries": 36,
-      "unique_subdomains": 9,
-      "unique_ratio": 0.25,
-      "information_chars": 838,
-      "long_encoded_share": 0.5556,
-      "tunnel_record_share": 0.0278,
-      "p95_length": 164.0,
-      "clients": 3,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "seondnsresolve.com": {
-      "queries": 36,
-      "unique_subdomains": 9,
-      "unique_ratio": 0.25,
-      "information_chars": 524,
-      "long_encoded_share": 0.7778,
-      "tunnel_record_share": 0.0,
-      "p95_length": 82.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "brightspace.com": {
-      "queries": 64,
-      "unique_subdomains": 8,
+    "atl51.cloudfront.net": {
+      "queries": 416,
+      "unique_subdomains": 52,
       "unique_ratio": 0.125,
-      "information_chars": 426,
-      "long_encoded_share": 1.0,
+      "information_chars": 2132,
+      "long_encoded_share": 0.9038,
       "tunnel_record_share": 0.0,
-      "p95_length": 70.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "a4h9uploading.com": {
-      "queries": 32,
-      "unique_subdomains": 7,
-      "unique_ratio": 0.2188,
-      "information_chars": 737,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 131.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "ghak.com": {
-      "queries": 48,
-      "unique_subdomains": 6,
-      "unique_ratio": 0.125,
-      "information_chars": 757,
-      "long_encoded_share": 0.6667,
-      "tunnel_record_share": 0.0,
-      "p95_length": 150.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "hsbc.com": {
-      "queries": 24,
-      "unique_subdomains": 5,
-      "unique_ratio": 0.2083,
-      "information_chars": 231,
-      "long_encoded_share": 0.6667,
-      "tunnel_record_share": 0.0,
-      "p95_length": 61.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "arenadaemon.com": {
-      "queries": 20,
-      "unique_subdomains": 5,
-      "unique_ratio": 0.25,
-      "information_chars": 391,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 95.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "dsintlc.net": {
-      "queries": 20,
-      "unique_subdomains": 5,
-      "unique_ratio": 0.25,
-      "information_chars": 415,
-      "long_encoded_share": 0.6,
-      "tunnel_record_share": 0.0,
-      "p95_length": 95.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "sinkdns.org": {
-      "queries": 20,
-      "unique_subdomains": 5,
-      "unique_ratio": 0.25,
-      "information_chars": 624,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 150.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "ondemand.com": {
-      "queries": 16,
-      "unique_subdomains": 4,
-      "unique_ratio": 0.25,
-      "information_chars": 224,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 72.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "dynapis.info": {
-      "queries": 16,
-      "unique_subdomains": 4,
-      "unique_ratio": 0.25,
-      "information_chars": 252,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 76.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "npostreaming.nl": {
-      "queries": 12,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.25,
-      "information_chars": 168,
-      "long_encoded_share": 0.6667,
-      "tunnel_record_share": 0.0,
-      "p95_length": 72.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "mybluemix.net": {
-      "queries": 12,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.25,
-      "information_chars": 150,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 64.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "bodydesign.com.au": {
-      "queries": 24,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.125,
-      "information_chars": 165,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 73.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "chaeru.com": {
-      "queries": 24,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.125,
-      "information_chars": 189,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 74.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "appdomain.cloud": {
-      "queries": 13,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.2308,
-      "information_chars": 236,
-      "long_encoded_share": 0.9231,
-      "tunnel_record_share": 0.0,
-      "p95_length": 95.0,
-      "clients": 2,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "sptrailers.com": {
-      "queries": 24,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.125,
-      "information_chars": 137,
-      "long_encoded_share": 0.6667,
-      "tunnel_record_share": 0.0,
-      "p95_length": 61.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "samanthagerrit.com": {
-      "queries": 12,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.25,
-      "information_chars": 195,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 87.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "sophosxl.net": {
-      "queries": 12,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.25,
-      "information_chars": 198,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 79.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "taurusbooks.com": {
-      "queries": 12,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.25,
-      "information_chars": 374,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 178.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "withyourface.com": {
-      "queries": 24,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.125,
-      "information_chars": 299,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 119.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "qualtrics.com": {
-      "queries": 11,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.2727,
-      "information_chars": 98,
-      "long_encoded_share": 0.7273,
-      "tunnel_record_share": 0.0909,
       "p95_length": 62.0,
-      "clients": 2,
+      "clients": 1,
       "attack_votes": [
         "long_encoded_labels"
       ],
       "ordinary": false
     },
-    "kunlunpi.com": {
-      "queries": 24,
-      "unique_subdomains": 3,
+    "dfw53.cloudfront.net": {
+      "queries": 408,
+      "unique_subdomains": 51,
       "unique_ratio": 0.125,
-      "information_chars": 176,
-      "long_encoded_share": 1.0,
+      "information_chars": 2091,
+      "long_encoded_share": 0.8431,
       "tunnel_record_share": 0.0,
-      "p95_length": 72.0,
+      "p95_length": 62.0,
       "clients": 1,
       "attack_votes": [
         "long_encoded_labels"
       ],
       "ordinary": false
     },
-    "besthouses.info": {
-      "queries": 12,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.25,
-      "information_chars": 135,
-      "long_encoded_share": 0.6667,
-      "tunnel_record_share": 0.0,
-      "p95_length": 61.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "amazonaws.com.cn": {
-      "queries": 7,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.4286,
-      "information_chars": 127,
-      "long_encoded_share": 0.7143,
-      "tunnel_record_share": 0.0,
-      "p95_length": 85.0,
-      "clients": 2,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "intercom.io": {
-      "queries": 15,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.2,
-      "information_chars": 78,
-      "long_encoded_share": 0.5333,
-      "tunnel_record_share": 0.0667,
-      "p95_length": 81.0,
-      "clients": 2,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "onedrive-live.co.uk": {
-      "queries": 12,
-      "unique_subdomains": 3,
-      "unique_ratio": 0.25,
-      "information_chars": 286,
-      "long_encoded_share": 1.0,
-      "tunnel_record_share": 0.0,
-      "p95_length": 126.0,
-      "clients": 1,
-      "attack_votes": [
-        "long_encoded_labels"
-      ],
-      "ordinary": false
-    },
-    "usaadbfeedback.com": {
-      "queries": 24,
-      "unique_subdomains": 3,
+    "yul62.cloudfront.net": {
+      "queries": 408,
+      "unique_subdomains": 51,
       "unique_ratio": 0.125,
-      "information_chars": 166,
-      "long_encoded_share": 1.0,
+      "information_chars": 2091,
+      "long_encoded_share": 0.8431,
       "tunnel_record_share": 0.0,
-      "p95_length": 81.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "fra54.cloudfront.net": {
+      "queries": 400,
+      "unique_subdomains": 50,
+      "unique_ratio": 0.125,
+      "information_chars": 2050,
+      "long_encoded_share": 0.88,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "hkg51.cloudfront.net": {
+      "queries": 400,
+      "unique_subdomains": 50,
+      "unique_ratio": 0.125,
+      "information_chars": 2050,
+      "long_encoded_share": 0.84,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "arn53.cloudfront.net": {
+      "queries": 400,
+      "unique_subdomains": 50,
+      "unique_ratio": 0.125,
+      "information_chars": 2050,
+      "long_encoded_share": 0.92,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "iad16.cloudfront.net": {
+      "queries": 400,
+      "unique_subdomains": 50,
+      "unique_ratio": 0.125,
+      "information_chars": 2050,
+      "long_encoded_share": 0.9,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "ewr50.cloudfront.net": {
+      "queries": 392,
+      "unique_subdomains": 49,
+      "unique_ratio": 0.125,
+      "information_chars": 2009,
+      "long_encoded_share": 0.8571,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "zrh50.cloudfront.net": {
+      "queries": 392,
+      "unique_subdomains": 49,
+      "unique_ratio": 0.125,
+      "information_chars": 2009,
+      "long_encoded_share": 0.7959,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
+      "clients": 1,
+      "attack_votes": [
+        "long_encoded_labels"
+      ],
+      "ordinary": false
+    },
+    "dfw54.cloudfront.net": {
+      "queries": 392,
+      "unique_subdomains": 49,
+      "unique_ratio": 0.125,
+      "information_chars": 2009,
+      "long_encoded_share": 0.8163,
+      "tunnel_record_share": 0.0,
+      "p95_length": 62.0,
       "clients": 1,
       "attack_votes": [
         "long_encoded_labels"
